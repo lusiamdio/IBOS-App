@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian">#FF18181B</color>
+    <color name="jet_black">#FF09090B</color>
+    <color name="app_background">#FFFAFAFA</color>
+    <color name="surface_white">#FFFFFFFF</color>
+    <color name="amber_gold">#FFFBBF24</color>
+    <color name="emerald">#FF059669</color>
+    <color name="rose">#FFE11D48</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

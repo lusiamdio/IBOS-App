@@ -1,0 +1,6 @@
+{
+  "name": "IBOS",
+  "description": "Informal Business Operating System for South African merchants with offline-first POS, inventory, ledger, SARS tax engine, and smart business tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
