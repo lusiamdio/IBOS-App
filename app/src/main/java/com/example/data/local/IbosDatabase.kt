@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -15,9 +17,10 @@ import androidx.room.RoomDatabase
         LoanEndorsementEntity::class,
         StokvelContributionEntity::class,
         DebtorEntity::class,
+        ComplianceItemEntity::class,
         SyncQueueEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class IbosDatabase : RoomDatabase() {
@@ -28,11 +31,34 @@ abstract class IbosDatabase : RoomDatabase() {
     abstract fun loanDao(): LoanDao
     abstract fun stokvelDao(): StokvelDao
     abstract fun debtorDao(): DebtorDao
+    abstract fun complianceDao(): ComplianceDao
     abstract fun syncQueueDao(): SyncQueueDao
 
     companion object {
         @Volatile
         private var INSTANCE: IbosDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `compliance_items` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `stageKey` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `referenceNumber` TEXT NOT NULL,
+                        `expiryLabel` TEXT NOT NULL,
+                        `completed` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun getInstance(context: Context): IbosDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -41,7 +67,7 @@ abstract class IbosDatabase : RoomDatabase() {
                     IbosDatabase::class.java,
                     "ibos_database.db"
                 )
-                    .fallbackToDestructiveMigration(true)
+                    .addMigrations(MIGRATION_1_2)
                     .build()
                     .also { INSTANCE = it }
             }
@@ -49,58 +75,58 @@ abstract class IbosDatabase : RoomDatabase() {
     }
 }
 
+object ComplianceMilestones {
+    fun defaultsForUser(userId: String): List<ComplianceItemEntity> = listOf(
+        ComplianceItemEntity(
+            id = "comp_${userId}_led_permit",
+            userId = userId,
+            stageKey = "led_permit",
+            title = "1. Municipal LED Trading Permit",
+            description = "Record your local municipality hawker or spaza stall permit",
+            completed = false,
+            sortOrder = 1
+        ),
+        ComplianceItemEntity(
+            id = "comp_${userId}_sars_tax",
+            userId = userId,
+            stageKey = "sars_tax",
+            title = "2. SARS Micro-Business Tax Registration",
+            description = "Track your SARS tax number and turnover/SBC filing schedule",
+            completed = false,
+            sortOrder = 2
+        ),
+        ComplianceItemEntity(
+            id = "comp_${userId}_bank_sep",
+            userId = userId,
+            stageKey = "bank_sep",
+            title = "3. Separate Business Bank Account",
+            description = "Keep trading cash flow isolated from household spending",
+            completed = false,
+            sortOrder = 3
+        ),
+        ComplianceItemEntity(
+            id = "comp_${userId}_cipc",
+            userId = userId,
+            stageKey = "cipc",
+            title = "4. CIPC Enterprise Registration",
+            description = "Optional Pty (Ltd) registration for wholesale credit and tenders",
+            completed = false,
+            sortOrder = 4
+        )
+    )
+}
+
+/**
+ * Optional starter catalog items that a merchant can explicitly choose to load
+ * when setting up an empty store. Never auto-inserted with fake sales or debtors.
+ */
 object StarterSeeds {
-    const val DEMO_USER_ID = "demo-user-ibos-001"
-    const val DEMO_EMAIL = "demo@ibos.africa"
-    const val DEMO_PIN = "1234"
-
-    fun demoProfile() = ProfileEntity(
-        id = DEMO_USER_ID,
-        fullName = "Thabo Mokoena",
-        businessName = "Mokoena Spaza & Kota Hub",
-        category = "Spaza & FMCG",
-        region = "Soweto",
-        phone = "+27 82 441 9023",
-        email = DEMO_EMAIL,
-        pinHash = hashPin(DEMO_PIN),
-        operatorCode = "OP-44102",
-        openingFloatZar = 1200.0,
-        monthlyTurnoverEstZar = 38000.0
+    fun sampleInventory(userId: String): List<InventoryEntity> = listOf(
+        InventoryEntity("sku_${userId}_bread", userId, "Bread", 12.0, 18.0, 15, 5, "loaf"),
+        InventoryEntity("sku_${userId}_airtime", userId, "Airtime", 9.5, 10.0, 100, 15, "voucher"),
+        InventoryEntity("sku_${userId}_drink", userId, "Cold Drink", 9.0, 15.0, 24, 10, "can"),
+        InventoryEntity("sku_${userId}_kota", userId, "Kota", 20.0, 35.0, 50, 8, "meal"),
+        InventoryEntity("sku_${userId}_tomato", userId, "Tomatoes", 8.0, 12.0, 30, 10, "kg"),
+        InventoryEntity("sku_${userId}_haircut", userId, "Haircut", 0.0, 50.0, 999, 0, "service")
     )
-
-    fun starterInventory(userId: String): List<InventoryEntity> = listOf(
-        InventoryEntity("sku_bread", userId, "Bread", 12.0, 18.0, 15, 5, "loaf"),
-        InventoryEntity("sku_airtime", userId, "Airtime", 9.5, 10.0, 100, 15, "voucher"),
-        InventoryEntity("sku_drink", userId, "Cold Drink", 9.0, 15.0, 24, 10, "can"),
-        InventoryEntity("sku_kota", userId, "Kota", 20.0, 35.0, 50, 8, "meal"),
-        InventoryEntity("sku_tomato", userId, "Tomatoes", 8.0, 12.0, 30, 10, "kg"),
-        InventoryEntity("sku_haircut", userId, "Haircut", 0.0, 50.0, 999, 0, "service")
-    )
-
-    fun starterDebtors(userId: String): List<DebtorEntity> = listOf(
-        DebtorEntity("debt_sipho", userId, "Sipho", "+27 73 210 4481", 50.0, "Bread & cold drinks tab", false),
-        DebtorEntity("debt_mama_joy", userId, "Mama Joy", "+27 84 619 3305", 120.0, "Weekend groceries credit", false)
-    )
-
-    fun starterSales(userId: String): List<SaleEntity> {
-        val now = System.currentTimeMillis()
-        return listOf(
-            SaleEntity("sale_seed_1", userId, 185.0, 5, "CASH", "[{\"name\":\"Kota\",\"qty\":3,\"price\":35},{\"name\":\"Cold Drink\",\"qty\":2,\"price\":15},{\"name\":\"Bread\",\"qty\":1,\"price\":18},{\"name\":\"Tomatoes\",\"qty\":1,\"price\":12}]", "ZAR", now - 3_600_000L * 4),
-            SaleEntity("sale_seed_2", userId, 240.0, 6, "CARD", "[{\"name\":\"Haircut\",\"qty\":2,\"price\":50},{\"name\":\"Kota\",\"qty\":4,\"price\":35}]", "ZAR", now - 3_600_000L * 18)
-        )
-    }
-
-    fun starterExpenses(userId: String): List<ExpenseEntity> {
-        val now = System.currentTimeMillis()
-        return listOf(
-            ExpenseEntity("exp_seed_1", userId, "Bakery morning restock", "Stock Restock", 144.0, "12 loaves @ R12.00", now - 3_600_000L * 10),
-            ExpenseEntity("exp_seed_2", userId, "Prepaid electricity voucher", "Utilities", 85.0, "Shop kiosk meter", now - 3_600_000L * 24)
-        )
-    }
-
-    fun hashPin(pin: String): String {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest("IBOS_SALT:$pin".toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
 }

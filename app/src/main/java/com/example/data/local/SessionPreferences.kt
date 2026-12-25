@@ -12,7 +12,6 @@ private val Context.ibosDataStore by preferencesDataStore(name = "ibos_session_p
 
 data class SessionState(
     val userId: String? = null,
-    val accessToken: String? = null,
     val keepActive: Boolean = true,
     val currencyCode: String = "ZAR",
     val assistantLanguage: String = "en"
@@ -21,7 +20,7 @@ data class SessionState(
 class SessionPreferences(private val context: Context) {
     private object Keys {
         val USER_ID = stringPreferencesKey("active_user_id")
-        val ACCESS_TOKEN = stringPreferencesKey("supabase_access_token")
+        val LEGACY_ACCESS_TOKEN = stringPreferencesKey("supabase_access_token")
         val KEEP_ACTIVE = booleanPreferencesKey("keep_terminal_active")
         val CURRENCY = stringPreferencesKey("currency_code")
         val LANGUAGE = stringPreferencesKey("assistant_language")
@@ -30,21 +29,16 @@ class SessionPreferences(private val context: Context) {
     val sessionFlow: Flow<SessionState> = context.ibosDataStore.data.map { prefs ->
         SessionState(
             userId = prefs[Keys.USER_ID],
-            accessToken = prefs[Keys.ACCESS_TOKEN],
             keepActive = prefs[Keys.KEEP_ACTIVE] ?: true,
             currencyCode = prefs[Keys.CURRENCY] ?: "ZAR",
             assistantLanguage = prefs[Keys.LANGUAGE] ?: "en"
         )
     }
 
-    suspend fun saveSession(userId: String, accessToken: String?, keepActive: Boolean) {
+    suspend fun saveSession(userId: String, keepActive: Boolean) {
         context.ibosDataStore.edit { prefs ->
             prefs[Keys.USER_ID] = userId
-            if (!accessToken.isNullOrBlank()) {
-                prefs[Keys.ACCESS_TOKEN] = accessToken
-            } else {
-                prefs.remove(Keys.ACCESS_TOKEN)
-            }
+            prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
             prefs[Keys.KEEP_ACTIVE] = keepActive
         }
     }
@@ -52,7 +46,7 @@ class SessionPreferences(private val context: Context) {
     suspend fun clearSession() {
         context.ibosDataStore.edit { prefs ->
             prefs.remove(Keys.USER_ID)
-            prefs.remove(Keys.ACCESS_TOKEN)
+            prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
         }
     }
 

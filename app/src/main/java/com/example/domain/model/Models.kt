@@ -173,7 +173,7 @@ object StaticCatalogData {
 
     val faqs = listOf(
         "How do instant POS sales work?" to "Tap items in the Terminal tab or add a quick Rand denomination. Press Charge Total to select Cash, Card/Yoco, or Scan to Pay QR. Completed sales automatically deduct inventory and update your SARS tax margin.",
-        "How does offline sync work?" to "Every sale, expense, stock change, debtor entry, loan, and stokvel contribution is saved immediately to your device's encrypted Room SQLite database and queued for cloud sync. When connectivity returns, WorkManager automatically flushes pending items to Supabase.",
+        "How does offline sync work?" to "Every sale, expense, stock change, debtor entry, loan, stokvel contribution, and compliance update is saved immediately on your device in Room SQLite. When signed in with Google and connected, WorkManager automatically syncs your data to your private Firebase Firestore account.",
         "How do I track customer credit (debtors)?" to "From the Overview tab, open the Customer Credit card to view active debtors, add new credit balances, or mark accounts as settled when customers pay.",
         "How is the SARS tax statement calculated?" to "IBOS applies South African Small Business Corporation (SBC) Section 12E progressive brackets to your cumulative net operating margin (Inflows minus Outflows). Open Ledger -> Export Statement to generate a PDF or CSV export."
     )

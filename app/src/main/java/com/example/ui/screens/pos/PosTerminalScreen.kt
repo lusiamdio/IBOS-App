@@ -1,5 +1,14 @@
 package com.example.ui.screens.pos
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.local.InventoryEntity
 import com.example.data.local.ProfileEntity
@@ -62,16 +72,19 @@ import com.example.data.local.SaleEntity
 import com.example.domain.util.CurrencyCode
 import com.example.domain.util.CurrencyUtils
 import com.example.ui.components.AmberTag
+import com.example.ui.components.AnimatedMetricText
 import com.example.ui.components.EmeraldTag
 import com.example.ui.components.IbosHeroCard
 import com.example.ui.components.QrCodeImage
 import com.example.ui.components.SegmentedToggle
 import com.example.ui.components.ShareCatalogModal
+import com.example.ui.components.pressableCard
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.AppBackground
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderObsidian
 import com.example.ui.theme.Emerald
+import com.example.ui.theme.EmeraldBg
 import com.example.ui.theme.JetBlack
 import com.example.ui.theme.MutedSurface
 import com.example.ui.theme.MutedText
@@ -249,46 +262,57 @@ fun PosTerminalScreen(
                     )
                     Spacer(Modifier.height(16.dp))
 
-                    if (showQrPayStep) {
-                        QrCodeImage(
-                            payload = "IBOS_PAY:${profile?.operatorCode ?: "OP-00000"}:${"%.2f".format(totalZar)}:$currency",
-                            sizeDp = 180.dp
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text("Customer scans with banking or wallet app", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = {
-                                onSettleSale("QR") { sale ->
-                                    showSettlementModal = false
-                                    showQrPayStep = false
-                                    customInput = ""
-                                    settledSale = sale
+                    AnimatedContent(
+                        targetState = showQrPayStep,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220))) togetherWith
+                                (fadeOut(tween(150)) + scaleOut(targetScale = 0.98f, animationSpec = tween(150)))
+                        },
+                        label = "settlement_step_transition"
+                    ) { qrStep ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            if (qrStep) {
+                                QrCodeImage(
+                                    payload = "IBOS_PAY:${profile?.operatorCode ?: "OP-00000"}:${"%.2f".format(totalZar)}:$currency",
+                                    sizeDp = 180.dp
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text("Customer scans with banking or wallet app", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        onSettleSale("QR") { sale ->
+                                            showSettlementModal = false
+                                            showQrPayStep = false
+                                            customInput = ""
+                                            settledSale = sale
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) { Text("Confirm QR Settlement") }
+                            } else {
+                                SettlementOptionRow("Cash Payment", Icons.Default.Payments) {
+                                    onSettleSale("CASH") { sale ->
+                                        showSettlementModal = false
+                                        customInput = ""
+                                        settledSale = sale
+                                    }
                                 }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) { Text("Confirm QR Settlement") }
-                    } else {
-                        SettlementOptionRow("Cash Payment", Icons.Default.Payments) {
-                            onSettleSale("CASH") { sale ->
-                                showSettlementModal = false
-                                customInput = ""
-                                settledSale = sale
+                                Spacer(Modifier.height(10.dp))
+                                SettlementOptionRow("Card / Yoco / Speedpoint", Icons.Default.CreditCard) {
+                                    onSettleSale("CARD") { sale ->
+                                        showSettlementModal = false
+                                        customInput = ""
+                                        settledSale = sale
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                SettlementOptionRow("Scan to Pay (QR)", Icons.Default.QrCode2) {
+                                    showQrPayStep = true
+                                }
                             }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        SettlementOptionRow("Card / Yoco / Speedpoint", Icons.Default.CreditCard) {
-                            onSettleSale("CARD") { sale ->
-                                showSettlementModal = false
-                                customInput = ""
-                                settledSale = sale
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        SettlementOptionRow("Scan to Pay (QR)", Icons.Default.QrCode2) {
-                            showQrPayStep = true
                         }
                     }
                 }
@@ -375,12 +399,26 @@ fun PosTerminalScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("POS Terminal", style = MaterialTheme.typography.headlineMedium, color = JetBlack)
+            Column {
+                Text(
+                    text = "CHECKOUT DESK",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.0.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MutedText
+                )
+                Text(
+                    "POS Terminal",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = JetBlack
+                )
+            }
             SegmentedToggle(
                 options = listOf("ZAR (R)", "NGN (₦)"),
                 selectedIndex = if (currency == CurrencyCode.ZAR) 0 else 1,
                 onSelect = { onCurrencyChange(if (it == 0) CurrencyCode.ZAR else CurrencyCode.NGN) },
-                modifier = Modifier.width(190.dp)
+                modifier = Modifier.width(184.dp)
             )
         }
 
@@ -399,12 +437,10 @@ fun PosTerminalScreen(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(
+                    AnimatedMetricText(
                         text = CurrencyUtils.formatMoney(totalZar, currency),
                         style = monoNumericStyle(28f, FontWeight.Bold, -0.8f),
-                        color = SurfaceWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = SurfaceWhite
                     )
                     if (totalZar > 0.0) {
                         TextButton(
@@ -474,7 +510,7 @@ fun PosTerminalScreen(
                         border = BorderStroke(1.dp, BorderHairline),
                         modifier = Modifier
                             .height(48.dp)
-                            .clickable { onAddQuickDenomination(denom) }
+                            .pressableCard(onClick = { onAddQuickDenomination(denom) }, cornerRadius = 10.dp, pressedScale = 0.94f)
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
                             Text(label, style = monoNumericStyle(13f, FontWeight.SemiBold), color = JetBlack)
@@ -556,25 +592,47 @@ private fun ProductTile(
     onDecrement: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val selected = qtyInCart > 0
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Emerald else BorderHairline,
+        animationSpec = tween(180),
+        label = "product_border"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) EmeraldBg.copy(alpha = 0.45f) else SurfaceWhite,
+        animationSpec = tween(180),
+        label = "product_bg"
+    )
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = SurfaceWhite,
-        border = BorderStroke(if (qtyInCart > 0) 1.5.dp else 1.dp, if (qtyInCart > 0) Obsidian else BorderHairline),
-        shadowElevation = 1.dp
+        color = bgColor,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+        shadowElevation = if (selected) 2.dp else 1.dp
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                item.name,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = JetBlack,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    item.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = JetBlack,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    EmeraldTag("×$qtyInCart")
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
                 CurrencyUtils.formatMoney(item.sellingPriceZar, currency),
-                style = monoNumericStyle(15f, FontWeight.Bold),
+                style = monoNumericStyle(16f, FontWeight.Bold),
                 color = JetBlack
             )
             Text(
@@ -584,40 +642,49 @@ private fun ProductTile(
             )
             Spacer(Modifier.height(10.dp))
 
-            if (qtyInCart == 0) {
-                Button(
-                    onClick = onAdd,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MutedSurface, contentColor = JetBlack),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Text("Add to Sale", style = MaterialTheme.typography.labelLarge)
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = {
+                    (fadeIn(tween(180, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.94f, animationSpec = tween(180))) togetherWith
+                        (fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)))
+                },
+                label = "tile_action_transition"
+            ) { inCart ->
+                if (!inCart) {
+                    Button(
+                        onClick = onAdd,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MutedSurface, contentColor = JetBlack),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        IconButton(onClick = onDecrement) {
-                            Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = JetBlack)
+                        Text("Add to Sale", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = onDecrement) {
+                                Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = JetBlack)
+                            }
+                            Text(
+                                "$qtyInCart",
+                                style = monoNumericStyle(16f, FontWeight.Bold),
+                                color = JetBlack
+                            )
+                            IconButton(onClick = onAdd) {
+                                Icon(Icons.Default.Add, contentDescription = "Increase quantity", tint = JetBlack)
+                            }
                         }
                         Text(
-                            "$qtyInCart",
-                            style = monoNumericStyle(16f, FontWeight.Bold),
-                            color = JetBlack
+                            "Sub: ${CurrencyUtils.formatMoney(item.sellingPriceZar * qtyInCart, currency)}",
+                            style = monoNumericStyle(11f, FontWeight.SemiBold),
+                            color = Emerald,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
                         )
-                        IconButton(onClick = onAdd) {
-                            Icon(Icons.Default.Add, contentDescription = "Increase quantity", tint = JetBlack)
-                        }
                     }
-                    Text(
-                        "Sub: ${CurrencyUtils.formatMoney(item.sellingPriceZar * qtyInCart, currency)}",
-                        style = monoNumericStyle(11f, FontWeight.SemiBold),
-                        color = Emerald,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
                 }
             }
         }
@@ -637,7 +704,7 @@ private fun SettlementOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
-            .clickable(onClick = onClick)
+            .pressableCard(onClick = onClick, cornerRadius = 12.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),

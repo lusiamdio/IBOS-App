@@ -1,5 +1,14 @@
 package com.example.ui.screens.launch
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,8 +57,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -87,6 +101,7 @@ fun AuthScreen(
     onGoogleLoadingChange: (Boolean) -> Unit,
     onGoogleAuthError: (String) -> Unit,
     onOpenOnboarding: () -> Unit,
+    onOpenLegal: () -> Unit = {},
     onReplayOpening: () -> Unit,
     onClearError: () -> Unit
 ) {
@@ -110,6 +125,8 @@ fun AuthScreen(
 
     LaunchedEffect(allowSilentGoogleSignIn) {
         if (allowSilentGoogleSignIn) {
+            withFrameNanos { }
+            delay(350L)
             val existingGoogleUser = attemptSilentGoogleSignIn(context)
             if (existingGoogleUser != null) {
                 onGoogleSignInSuccess(
@@ -127,6 +144,16 @@ fun AuthScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AppBackground)
+            .drawWithCache {
+                val topHalo = Brush.radialGradient(
+                    colors = listOf(Obsidian.copy(alpha = 0.055f), Color.Transparent),
+                    center = Offset(size.width / 2f, size.height * 0.14f),
+                    radius = size.minDimension * 0.72f
+                )
+                onDrawBehind {
+                    drawRect(brush = topHalo)
+                }
+            }
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -178,7 +205,22 @@ fun AuthScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            if (activeTab == 0) {
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    val enter = slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) {
+                        if (forward) it / 8 else -it / 8
+                    } + fadeIn(tween(200))
+                    val exit = slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) {
+                        if (forward) -it / 10 else it / 10
+                    } + fadeOut(tween(140))
+                    (enter togetherWith exit) using SizeTransform(clip = false)
+                },
+                label = "auth_tab_transition"
+            ) { tab ->
+                Column {
+                    if (tab == 0) {
                 OutlinedTextField(
                     value = identifier,
                     onValueChange = {
@@ -384,6 +426,8 @@ fun AuthScreen(
                     }
                 }
             }
+                }
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -458,6 +502,13 @@ fun AuthScreen(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(4.dp))
+        TextButton(onClick = onOpenLegal, modifier = Modifier.testTag("auth_legal_button")) {
+            Text(
+                text = "Privacy Policy, Terms & Disclosures",
+                style = MaterialTheme.typography.labelMedium,
+                color = Obsidian
+            )
+        }
         TextButton(onClick = onReplayOpening) {
             Text(
                 text = "Replay Opening Animation (6s)",

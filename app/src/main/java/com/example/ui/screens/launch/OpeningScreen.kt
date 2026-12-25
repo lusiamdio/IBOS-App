@@ -19,14 +19,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -43,8 +44,8 @@ import kotlinx.coroutines.launch
  * Pure white Opening Screen:
  * - NO text, NO title, NO badges, NO timer, NO buttons.
  * - Centered obsidian medallion with gold Coins vector logo.
- * - Exact 6000ms smooth Zoom-In (0.35x -> 1.38x) using cubic-bezier (0.16, 1, 0.3, 1).
- * - 3dp bottom hairline progress bar over 6s.
+ * - Smooth 6000ms Zoom-In (0.35x -> 1.38x) using cubic-bezier (0.16, 1, 0.3, 1).
+ * - 3dp bottom hairline progress bar animated via draw-phase scaleX (no per-frame relayout).
  * - Fade out starting at 5600ms (400ms duration).
  */
 @Composable
@@ -55,6 +56,8 @@ fun OpeningScreen(onFinished: () -> Unit) {
     val fadeOut = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
+        // Allow the very first frame to commit cleanly before driving 60fps animations.
+        withFrameNanos { }
         launch {
             alphaIn.animateTo(1f, animationSpec = tween(durationMillis = 900, easing = LinearEasing))
         }
@@ -82,7 +85,7 @@ fun OpeningScreen(onFinished: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(SurfaceWhite)
-            .alpha(fadeOut.value)
+            .graphicsLayer { alpha = fadeOut.value }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -90,7 +93,7 @@ fun OpeningScreen(onFinished: () -> Unit) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Subtle warm ambient radial glow behind medallion
+        // Subtle warm ambient radial glow behind medallion (brush cached once per size change)
         Box(
             modifier = Modifier
                 .size(260.dp)
@@ -99,18 +102,19 @@ fun OpeningScreen(onFinished: () -> Unit) {
                     scaleY = scale.value
                     alpha = alphaIn.value
                 }
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                AmberGold.copy(alpha = 0.22f),
-                                AmberGold.copy(alpha = 0.06f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width / 2f, size.height / 2f),
-                            radius = size.minDimension * 0.55f
-                        )
+                .drawWithCache {
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            AmberGold.copy(alpha = 0.22f),
+                            AmberGold.copy(alpha = 0.06f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = size.minDimension * 0.55f
                     )
+                    onDrawBehind {
+                        drawCircle(brush = glowBrush)
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
@@ -120,7 +124,7 @@ fun OpeningScreen(onFinished: () -> Unit) {
                     .border(1.5.dp, BorderObsidian, RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp),
                 color = Obsidian,
-                shadowElevation = 18.dp
+                shadowElevation = 8.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -143,8 +147,12 @@ fun OpeningScreen(onFinished: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                    .fillMaxWidth()
                     .height(3.dp)
+                    .graphicsLayer {
+                        scaleX = progress.value.coerceIn(0f, 1f)
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    }
                     .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
                     .background(Obsidian)
             )

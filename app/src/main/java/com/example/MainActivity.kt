@@ -14,10 +14,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        enableEdgeToEdge()
+
         // Configure Firebase App Check with launch intent before any UI, ViewModels, or AI calls
         configureAppCheck(this, intent)
-
-        enableEdgeToEdge()
 
         val app = application as IbosApplication
         setContent {

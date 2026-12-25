@@ -17,6 +17,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
 import com.google.firebase.auth.AuthResult
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -200,5 +201,57 @@ fun signOutGoogleAndLocal(
             }
         }
         onAfterRemoteSignOut()
+    }
+}
+
+private suspend fun awaitVoidTask(
+    task: com.google.android.gms.tasks.Task<Void>
+): Unit = suspendCancellableCoroutine { cont ->
+    task.addOnSuccessListener {
+        if (cont.isActive) cont.resume(Unit)
+    }.addOnFailureListener { error ->
+        if (cont.isActive) cont.resumeWithException(error)
+    }.addOnCanceledListener {
+        cont.cancel()
+    }
+}
+
+/**
+ * Deletes the signed-in Firebase Auth account (if present) and clears Credential Manager state.
+ * Returns null error on success, or a user-friendly error message if re-authentication is needed.
+ */
+fun deleteFirebaseAccountAndClearCredentials(
+    context: Context,
+    coroutineScope: CoroutineScope,
+    onComplete: (errorMessage: String?) -> Unit
+) {
+    coroutineScope.launch {
+        var errorMessage: String? = null
+        withContext(NonCancellable) {
+            val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            if (currentUser != null) {
+                try {
+                    awaitVoidTask(currentUser.delete())
+                } catch (e: FirebaseAuthRecentLoginRequiredException) {
+                    Log.w(AUTH_TAG, "Recent login required to delete Firebase account", e)
+                    errorMessage = "Please sign out and sign in with Google again before deleting your account."
+                } catch (e: Exception) {
+                    Log.w(AUTH_TAG, "Could not delete Firebase Auth account", e)
+                }
+            }
+            if (errorMessage == null) {
+                try {
+                    CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+                } catch (e: Exception) {
+                    Log.w(AUTH_TAG, "Could not clear Credential Manager state", e)
+                }
+                try {
+                    Firebase.auth.signOut()
+                } catch (e: Exception) {
+                    Log.w(AUTH_TAG, "Could not sign out of Firebase Auth", e)
+                }
+            }
+        }
+        onComplete(errorMessage)
     }
 }

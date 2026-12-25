@@ -1,6 +1,19 @@
 package com.example.ui.screens.launch
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,21 +146,47 @@ fun OnboardingWizardScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MutedText
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     for (i in 1..3) {
+                        val width by animateDpAsState(
+                            targetValue = if (i == step) 22.dp else 7.dp,
+                            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                            label = "onboarding_dot_width"
+                        )
+                        val color by animateColorAsState(
+                            targetValue = if (i <= step) Obsidian else BorderHairline,
+                            animationSpec = tween(220),
+                            label = "onboarding_dot_color"
+                        )
                         Box(
                             modifier = Modifier
-                                .size(if (i == step) 10.dp else 7.dp)
+                                .height(7.dp)
+                                .width(width)
                                 .clip(CircleShape)
-                                .background(if (i <= step) Obsidian else BorderHairline)
+                                .background(color)
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
 
-            when (step) {
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    val enter = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) {
+                        if (forward) it / 6 else -it / 6
+                    } + fadeIn(tween(220))
+                    val exit = slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) {
+                        if (forward) -it / 8 else it / 8
+                    } + fadeOut(tween(150))
+                    (enter togetherWith exit) using SizeTransform(clip = false)
+                },
+                label = "onboarding_step_transition"
+            ) { currentStep ->
+                Column {
+                    when (currentStep) {
                 1 -> {
                     Text("Business Identity", style = MaterialTheme.typography.headlineLarge, color = JetBlack)
                     Spacer(Modifier.height(4.dp))
@@ -367,6 +406,8 @@ fun OnboardingWizardScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                }
                     }
                 }
             }

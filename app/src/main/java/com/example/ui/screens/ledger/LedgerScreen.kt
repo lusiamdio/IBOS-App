@@ -1,9 +1,13 @@
 package com.example.ui.screens.ledger
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,9 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -48,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.local.ExpenseEntity
 import com.example.data.local.LoanEntity
@@ -55,23 +63,30 @@ import com.example.data.local.ProfileEntity
 import com.example.data.local.SaleEntity
 import com.example.data.local.StokvelContributionEntity
 import com.example.domain.model.StaticCatalogData
+import com.example.domain.model.TrustScoreSummary
 import com.example.domain.util.CurrencyCode
 import com.example.domain.util.CurrencyUtils
 import com.example.ui.components.AmberTag
+import com.example.ui.components.AnimatedMetricText
+import com.example.ui.components.CashflowRatioBar
 import com.example.ui.components.EmeraldTag
 import com.example.ui.components.IbosCard
 import com.example.ui.components.IbosHeroCard
 import com.example.ui.components.LogExpenseModal
+import com.example.ui.components.SectionHeader
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.AppBackground
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderObsidian
 import com.example.ui.theme.Emerald
+import com.example.ui.theme.EmeraldBg
 import com.example.ui.theme.EmeraldDarkText
 import com.example.ui.theme.JetBlack
 import com.example.ui.theme.MutedSurface
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.Obsidian
+import com.example.ui.theme.Rose
+import com.example.ui.theme.RoseBg
 import com.example.ui.theme.RoseDarkText
 import com.example.ui.theme.SubtleText
 import com.example.ui.theme.SurfaceWhite
@@ -87,6 +102,7 @@ import java.util.Locale
 fun LedgerScreen(
     profile: ProfileEntity?,
     metrics: IbosDashboardMetrics,
+    trustSummary: TrustScoreSummary,
     sales: List<SaleEntity>,
     expenses: List<ExpenseEntity>,
     loans: List<LoanEntity>,
@@ -177,6 +193,12 @@ fun LedgerScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("CSV Ledger")
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Estimates only for planning — confirm final filings with a registered tax practitioner or SARS.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
                 }
             }
         }
@@ -241,7 +263,21 @@ fun LedgerScreen(
 
         // Header actions
         item {
-            Text("Treasury & Ledger", style = MaterialTheme.typography.headlineMedium, color = JetBlack)
+            Column {
+                Text(
+                    text = "FINANCIALS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.0.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MutedText
+                )
+                Text(
+                    "Treasury & Ledger",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = JetBlack
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
@@ -275,12 +311,12 @@ fun LedgerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Cumulative Net Operating Margin", style = MaterialTheme.typography.labelLarge, color = SubtleText, modifier = Modifier.weight(1f))
-                    EmeraldTag("SARS SBC Verified", darkSurface = true)
+                    EmeraldTag("SARS SBC Estimate", darkSurface = true)
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    CurrencyUtils.formatMoney(metrics.netOperatingMarginZar, CurrencyCode.ZAR),
-                    style = monoNumericStyle(30f, FontWeight.Bold, -0.8f),
+                AnimatedMetricText(
+                    text = CurrencyUtils.formatMoney(metrics.netOperatingMarginZar, CurrencyCode.ZAR),
+                    style = monoNumericStyle(32f, FontWeight.Bold, -0.9f),
                     color = SurfaceWhite
                 )
                 Spacer(Modifier.height(4.dp))
@@ -289,6 +325,8 @@ fun LedgerScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = SubtleText
                 )
+                Spacer(Modifier.height(10.dp))
+                CashflowRatioBar(inflow = metrics.totalRevenueZar, outflow = metrics.totalExpensesZar)
                 Spacer(Modifier.height(14.dp))
                 HorizontalDivider(color = BorderObsidian)
                 Spacer(Modifier.height(12.dp))
@@ -344,22 +382,33 @@ fun LedgerScreen(
                 modifier = Modifier.clickable(onClick = onNavigateCapital)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("FinTech Credit Standing", style = MaterialTheme.typography.titleMedium, color = JetBlack)
-                    Text("720 / 850", style = monoNumericStyle(15f, FontWeight.Bold), color = Emerald)
+                    Text("Credit Readiness Score", style = MaterialTheme.typography.titleMedium, color = JetBlack)
+                    Text("${trustSummary.creditScore} / 850", style = monoNumericStyle(15f, FontWeight.Bold), color = Emerald)
                 }
                 Spacer(Modifier.height(8.dp))
+                val animatedScore by animateFloatAsState(
+                    targetValue = (trustSummary.creditScore.toFloat() / 850f).coerceIn(0f, 1f),
+                    animationSpec = tween(700, easing = FastOutSlowInEasing),
+                    label = "credit_score_progress"
+                )
                 LinearProgressIndicator(
-                    progress = { 720f / 850f },
+                    progress = { animatedScore },
                     color = Emerald,
                     trackColor = MutedSurface,
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("Pre-Approved Working Capital Line", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                        Text("R 15,000.00", style = monoNumericStyle(18f, FontWeight.Bold), color = JetBlack)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Indicative Limit · ${trustSummary.standingLabel}", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        val limitLabel = if (trustSummary.preApprovedLimitZar > 0.0) {
+                            CurrencyUtils.formatMoney(trustSummary.preApprovedLimitZar, CurrencyCode.ZAR)
+                        } else {
+                            "Log sales to unlock"
+                        }
+                        Text(limitLabel, style = monoNumericStyle(16f, FontWeight.Bold), color = JetBlack)
                     }
+                    Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = onNavigateCapital,
                         shape = RoundedCornerShape(10.dp),
@@ -449,33 +498,51 @@ fun LedgerScreen(
 
         // Recent Ledger Activity
         item {
-            IbosCard(padding = 16.dp) {
-                Text("Recent Ledger Activity", style = MaterialTheme.typography.titleMedium, color = JetBlack)
-                Spacer(Modifier.height(8.dp))
-                val merged = (sales.map { Triple(it.createdAt, "POS Sale (${it.paymentMethod})", it.totalZar) } +
-                    expenses.map { Triple(it.createdAt, it.title, -it.amountZar) })
-                    .sortedByDescending { it.first }
-                    .take(8)
-                if (merged.isEmpty()) {
-                    Text("No ledger entries yet.", color = MutedText, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    merged.forEach { (ts, label, amt) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(label, style = MaterialTheme.typography.bodyMedium, color = JetBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(dateFmt.format(Date(ts)), style = MaterialTheme.typography.labelSmall, color = MutedText)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(eyebrow = "Audit Trail", title = "Recent Ledger Activity")
+                IbosCard(padding = 16.dp) {
+                    val merged = (sales.map { Triple(it.createdAt, "POS Sale (${it.paymentMethod})", it.totalZar) } +
+                        expenses.map { Triple(it.createdAt, it.title, -it.amountZar) })
+                        .sortedByDescending { it.first }
+                        .take(8)
+                    if (merged.isEmpty()) {
+                        Text("No ledger entries yet.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        merged.forEachIndexed { idx, (ts, label, amt) ->
+                            val isInflow = amt >= 0
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isInflow) EmeraldBg else RoseBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isInflow) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                        contentDescription = if (isInflow) "Inflow" else "Outflow",
+                                        tint = if (isInflow) Emerald else Rose,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = JetBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(dateFmt.format(Date(ts)), style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                }
+                                Text(
+                                    CurrencyUtils.formatMoney(amt, CurrencyCode.ZAR, showSign = amt > 0),
+                                    style = monoNumericStyle(13f, FontWeight.Bold),
+                                    color = if (isInflow) Emerald else Rose
+                                )
                             }
-                            Text(
-                                CurrencyUtils.formatMoney(amt, CurrencyCode.ZAR, showSign = amt > 0),
-                                style = monoNumericStyle(13f, FontWeight.Bold),
-                                color = if (amt >= 0) Emerald else RoseDarkText
-                            )
+                            if (idx < merged.lastIndex) {
+                                HorizontalDivider(color = BorderHairline)
+                            }
                         }
-                        HorizontalDivider(color = BorderHairline)
                     }
                 }
             }

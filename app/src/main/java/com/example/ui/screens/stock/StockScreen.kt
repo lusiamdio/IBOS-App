@@ -1,9 +1,13 @@
 package com.example.ui.screens.stock
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Share
@@ -48,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.local.InventoryEntity
 import com.example.data.local.ProfileEntity
@@ -56,11 +62,13 @@ import com.example.domain.model.SupplierInfo
 import com.example.domain.util.CurrencyCode
 import com.example.domain.util.CurrencyUtils
 import com.example.ui.components.AmberTag
+import com.example.ui.components.AnimatedMetricText
 import com.example.ui.components.EmeraldTag
 import com.example.ui.components.IbosCard
 import com.example.ui.components.IbosHeroCard
-import com.example.ui.components.RoseTag
+import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShareCatalogModal
+import com.example.ui.theme.AmberBorder
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.AppBackground
 import com.example.ui.theme.BorderHairline
@@ -82,7 +90,8 @@ fun StockScreen(
     profile: ProfileEntity?,
     inventory: List<InventoryEntity>,
     metrics: IbosDashboardMetrics,
-    onAddSku: (name: String, costZar: Double, sellZar: Double, qty: Int, threshold: Int, unit: String) -> Unit
+    onAddSku: (name: String, costZar: Double, sellZar: Double, qty: Int, threshold: Int, unit: String) -> Unit,
+    onLoadSampleInventory: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showAddSkuModal by remember { mutableStateOf(false) }
@@ -217,12 +226,20 @@ fun StockScreen(
 
         // Header Actions
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Inventory & Supply", style = MaterialTheme.typography.headlineMedium, color = JetBlack)
+            Column {
+                Text(
+                    text = "SUPPLY CHAIN",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.0.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MutedText
+                )
+                Text(
+                    "Inventory & Supply",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = JetBlack
+                )
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -253,9 +270,9 @@ fun StockScreen(
             IbosHeroCard(padding = 20.dp) {
                 Text("Warehouse Valuation at Cost", style = MaterialTheme.typography.labelLarge, color = SubtleText)
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    CurrencyUtils.formatMoney(metrics.inventoryValuationZar, CurrencyCode.ZAR),
-                    style = monoNumericStyle(28f, FontWeight.Bold, -0.7f),
+                AnimatedMetricText(
+                    text = CurrencyUtils.formatMoney(metrics.inventoryValuationZar, CurrencyCode.ZAR),
+                    style = monoNumericStyle(30f, FontWeight.Bold, -0.8f),
                     color = SurfaceWhite
                 )
                 Spacer(Modifier.height(14.dp))
@@ -285,7 +302,7 @@ fun StockScreen(
         // Low Stock Watchlist
         if (lowStockItems.isNotEmpty()) {
             item {
-                IbosCard(padding = 16.dp) {
+                IbosCard(padding = 16.dp, borderColor = AmberBorder) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AmberTag("Low Stock Watchlist")
                         Text("${lowStockItems.size} item(s) below threshold", style = MaterialTheme.typography.bodySmall, color = MutedText)
@@ -332,8 +349,13 @@ fun StockScreen(
                     Text("vs R120.00 retail", style = MaterialTheme.typography.bodySmall, color = MutedText)
                 }
                 Spacer(Modifier.height(10.dp))
+                val animatedPool by animateFloatAsState(
+                    targetValue = ricePoolBags / 100f,
+                    animationSpec = tween(420, easing = FastOutSlowInEasing),
+                    label = "rice_pool_progress"
+                )
                 LinearProgressIndicator(
-                    progress = { ricePoolBags / 100f },
+                    progress = { animatedPool },
                     color = Obsidian,
                     trackColor = MutedSurface,
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
@@ -354,58 +376,96 @@ fun StockScreen(
 
         // Verified Supplier Directory
         item {
-            IbosCard(padding = 16.dp) {
-                Text("Verified Supplier Directory", style = MaterialTheme.typography.titleMedium, color = JetBlack)
-                Spacer(Modifier.height(10.dp))
-                StaticCatalogData.suppliers.forEach { sup ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedSupplier = sup }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Default.Storefront, contentDescription = null, tint = Obsidian, modifier = Modifier.size(20.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(sup.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = JetBlack)
-                            Text("${sup.area} · ${sup.categories}", style = MaterialTheme.typography.bodySmall, color = MutedText, maxLines = 1)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(eyebrow = "Wholesale Network", title = "Verified Supplier Directory")
+                IbosCard(padding = 16.dp) {
+                    StaticCatalogData.suppliers.forEachIndexed { idx, sup ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedSupplier = sup }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MutedSurface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Storefront, contentDescription = null, tint = Obsidian, modifier = Modifier.size(18.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(sup.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = JetBlack)
+                                Text("${sup.area} · ${sup.categories}", style = MaterialTheme.typography.bodySmall, color = MutedText, maxLines = 1)
+                            }
+                            EmeraldTag("${sup.rating} ★")
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
                         }
-                        EmeraldTag("${sup.rating} ★")
+                        if (idx < StaticCatalogData.suppliers.lastIndex) {
+                            HorizontalDivider(color = BorderHairline)
+                        }
                     }
-                    HorizontalDivider(color = BorderHairline)
                 }
             }
         }
 
         // Registered SKUs table
         item {
-            IbosCard(padding = 16.dp) {
-                Text("Registered SKUs", style = MaterialTheme.typography.titleMedium, color = JetBlack)
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                    Text("SKU Name", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(1.5f))
-                    Text("In Stock", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(0.8f))
-                    Text("Cost", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(0.9f))
-                    Text("Sell", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(0.9f))
-                }
-                HorizontalDivider(color = BorderHairline)
-                inventory.forEach { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(item.name, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = JetBlack, modifier = Modifier.weight(1.5f))
-                        Text(
-                            "${item.quantity}",
-                            style = monoNumericStyle(12f, FontWeight.SemiBold),
-                            color = if (item.lowStockThreshold > 0 && item.quantity <= item.lowStockThreshold) Rose else JetBlack,
-                            modifier = Modifier.weight(0.8f)
-                        )
-                        Text("R${"%.2f".format(item.costPriceZar)}", style = monoNumericStyle(11f, FontWeight.Normal), color = MutedText, modifier = Modifier.weight(0.9f))
-                        Text("R${"%.2f".format(item.sellingPriceZar)}", style = monoNumericStyle(11f, FontWeight.Bold), color = Emerald, modifier = Modifier.weight(0.9f))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(eyebrow = "Catalog", title = "Registered SKUs", trailing = "${inventory.size} total")
+                IbosCard(padding = 16.dp) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        Text("SKU NAME", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(1.5f))
+                        Text("STOCK", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(0.8f))
+                        Text("COST", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(0.9f))
+                        Text("SELL", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(0.9f))
                     }
                     HorizontalDivider(color = BorderHairline)
+                    if (inventory.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("No SKUs added yet", style = MaterialTheme.typography.titleSmall, color = JetBlack)
+                            Text(
+                                "Tap Add SKU Stock to add your real items, or optionally load 6 example products.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText
+                            )
+                            OutlinedButton(
+                                onClick = onLoadSampleInventory,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("stock_load_sample_button")
+                            ) {
+                                Text("Load Sample Catalog")
+                            }
+                        }
+                    } else {
+                        inventory.forEachIndexed { idx, item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(item.name, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = JetBlack, modifier = Modifier.weight(1.5f))
+                                Text(
+                                    "${item.quantity}",
+                                    style = monoNumericStyle(12f, FontWeight.Bold),
+                                    color = if (item.lowStockThreshold > 0 && item.quantity <= item.lowStockThreshold) Rose else JetBlack,
+                                    modifier = Modifier.weight(0.8f)
+                                )
+                                Text("R${"%.2f".format(item.costPriceZar)}", style = monoNumericStyle(11f, FontWeight.Normal), color = MutedText, modifier = Modifier.weight(0.9f))
+                                Text("R${"%.2f".format(item.sellingPriceZar)}", style = monoNumericStyle(11f, FontWeight.Bold), color = Emerald, modifier = Modifier.weight(0.9f))
+                            }
+                            if (idx < inventory.lastIndex) {
+                                HorizontalDivider(color = BorderHairline)
+                            }
+                        }
+                    }
                 }
             }
         }

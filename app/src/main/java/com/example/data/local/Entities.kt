@@ -67,7 +67,7 @@ data class LoanEntity(
     val dailyAmountZar: Double,
     val avgDailySalesZar: Double,
     val inventoryValueZar: Double,
-    val trustScore: Int = 84,
+    val trustScore: Int = 0,
     val voicePitchPath: String? = null,
     val status: String = "UNDER_REVIEW",
     val createdAt: Long = System.currentTimeMillis(),
@@ -103,6 +103,20 @@ data class DebtorEntity(
     val amountZar: Double,
     val note: String = "",
     val settled: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "compliance_items")
+data class ComplianceItemEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val stageKey: String,
+    val title: String,
+    val description: String,
+    val referenceNumber: String = "",
+    val expiryLabel: String = "",
+    val completed: Boolean = false,
+    val sortOrder: Int = 0,
     val updatedAt: Long = System.currentTimeMillis()
 )
 

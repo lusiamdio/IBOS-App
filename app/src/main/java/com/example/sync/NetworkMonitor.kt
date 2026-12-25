@@ -5,13 +5,25 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class NetworkMonitor(context: Context) {
-    private val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
-    private val _isOnline = MutableStateFlow(checkCurrentlyOnline())
+    private val appContext = context.applicationContext
+    private val connectivityManager by lazy {
+        appContext.getSystemService(ConnectivityManager::class.java)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val callbackRegistered = AtomicBoolean(false)
+    private val _isOnline = MutableStateFlow(true)
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
@@ -29,28 +41,43 @@ class NetworkMonitor(context: Context) {
     }
 
     init {
-        try {
-            val req = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-            connectivityManager?.registerNetworkCallback(req, callback)
-        } catch (_: Exception) {
-            // Keep initial check value
+        scope.launch {
+            _isOnline.value = checkCurrentlyOnline()
+            if (!isActive) return@launch
+            try {
+                val req = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                val cm = connectivityManager
+                if (cm != null && isActive) {
+                    cm.registerNetworkCallback(req, callback)
+                    callbackRegistered.set(true)
+                }
+            } catch (_: Exception) {
+                // Keep initial check value
+            }
         }
     }
 
     private fun checkCurrentlyOnline(): Boolean {
-        val cm = connectivityManager ?: return false
-        val active = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(active) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return try {
+            val cm = connectivityManager ?: return false
+            val active = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(active) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
+        }
     }
 
     fun unregister() {
-        try {
-            connectivityManager?.unregisterNetworkCallback(callback)
-        } catch (_: Exception) {
-            // Ignore
+        scope.cancel()
+        if (callbackRegistered.compareAndSet(true, false)) {
+            try {
+                connectivityManager?.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {
+                // Ignore
+            }
         }
     }
 }

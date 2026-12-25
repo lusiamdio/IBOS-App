@@ -2,12 +2,22 @@ package com.example.util
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.LruCache
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 
 object QrCodeGenerator {
-    fun generate(content: String, sizePx: Int = 512): Bitmap? {
+    private const val QR_DARK_COLOR = 0xFF09090B.toInt()
+    private val cache = LruCache<String, Bitmap>(16)
+
+    fun getCached(content: String, sizePx: Int = 256): Bitmap? {
+        return cache.get("$sizePx:$content")
+    }
+
+    fun generate(content: String, sizePx: Int = 256): Bitmap? {
+        val key = "$sizePx:$content"
+        cache.get(key)?.let { return it }
         return try {
             val hints = mapOf(
                 EncodeHintType.MARGIN to 1,
@@ -20,11 +30,12 @@ object QrCodeGenerator {
             for (y in 0 until height) {
                 val offset = y * width
                 for (x in 0 until width) {
-                    pixels[offset + x] = if (matrix.get(x, y)) Color.parseColor("#09090B") else Color.WHITE
+                    pixels[offset + x] = if (matrix.get(x, y)) QR_DARK_COLOR else Color.WHITE
                 }
             }
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
                 setPixels(pixels, 0, width, 0, 0, width, height)
+                cache.put(key, this)
             }
         } catch (_: Exception) {
             null

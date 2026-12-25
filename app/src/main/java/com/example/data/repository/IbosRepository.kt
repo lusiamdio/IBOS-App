@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.example.data.local.ComplianceItemEntity
+import com.example.data.local.ComplianceMilestones
 import com.example.data.local.DebtorEntity
 import com.example.data.local.ExpenseEntity
 import com.example.data.local.IbosDatabase
@@ -15,22 +17,25 @@ import com.example.data.local.SessionState
 import com.example.data.local.StarterSeeds
 import com.example.data.local.StokvelContributionEntity
 import com.example.data.local.SyncQueueEntity
-import com.example.data.remote.SupabaseRestClient
+import com.example.data.remote.IbosFirestoreRepository
+import com.example.domain.model.TrustScoreEngine
 import com.example.domain.util.CurrencyUtils
 import com.example.sync.IbosSyncWorker
 import com.example.sync.SyncPayloadSerializer
+import com.example.util.PinHasher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 class IbosRepository(
     private val context: Context,
     private val db: IbosDatabase,
     val prefs: SessionPreferences,
-    private val supabase: SupabaseRestClient
+    private val firestore: IbosFirestoreRepository? = null
 ) {
     val sessionFlow: Flow<SessionState> = prefs.sessionFlow
     val pendingSyncCount: Flow<Int> = db.syncQueueDao().observePendingCount()
@@ -56,25 +61,35 @@ class IbosRepository(
     fun observeDebtors(userId: String): Flow<List<DebtorEntity>> =
         if (userId.isBlank()) emptyFlow() else db.debtorDao().observeAll(userId)
 
-    suspend fun ensureDemoSeeded() {
-        val existing = db.profileDao().getProfile(StarterSeeds.DEMO_USER_ID)
-        if (existing == null) {
-            db.withTransaction {
-                db.profileDao().upsert(StarterSeeds.demoProfile())
-                db.inventoryDao().upsertAll(StarterSeeds.starterInventory(StarterSeeds.DEMO_USER_ID))
-                db.debtorDao().upsertAll(StarterSeeds.starterDebtors(StarterSeeds.DEMO_USER_ID))
-                db.saleDao().upsertAll(StarterSeeds.starterSales(StarterSeeds.DEMO_USER_ID))
-                db.expenseDao().upsertAll(StarterSeeds.starterExpenses(StarterSeeds.DEMO_USER_ID))
-            }
+    fun observeCompliance(userId: String): Flow<List<ComplianceItemEntity>> =
+        if (userId.isBlank()) emptyFlow() else db.complianceDao().observeAll(userId)
+
+    suspend fun ensureComplianceInitialized(userId: String) {
+        if (userId.isBlank()) return
+        if (db.complianceDao().getAll(userId).isEmpty()) {
+            db.complianceDao().upsertAll(ComplianceMilestones.defaultsForUser(userId))
         }
     }
 
-    private suspend fun seedNewMerchant(userId: String) {
+    suspend fun loadSampleInventory(userId: String) {
+        if (userId.isBlank()) return
         if (db.inventoryDao().getAll(userId).isEmpty()) {
-            db.inventoryDao().upsertAll(StarterSeeds.starterInventory(userId))
-        }
-        if (db.debtorDao().getAll(userId).isEmpty()) {
-            db.debtorDao().upsertAll(StarterSeeds.starterDebtors(userId))
+            val items = StarterSeeds.sampleInventory(userId)
+            db.withTransaction {
+                db.inventoryDao().upsertAll(items)
+                items.forEach { item ->
+                    val env = SyncPayloadSerializer.serializeInventory(item, isNew = true)
+                    db.syncQueueDao().enqueue(
+                        SyncQueueEntity(
+                            actionType = env.actionType.name,
+                            targetTable = env.targetTable,
+                            recordId = env.recordId,
+                            payloadJson = env.payloadJson
+                        )
+                    )
+                }
+            }
+            IbosSyncWorker.enqueueImmediate(context)
         }
     }
 
@@ -85,59 +100,23 @@ class IbosRepository(
             return Result.failure(IllegalArgumentException("Enter your mobile/email and 4-digit PIN."))
         }
 
-        ensureDemoSeeded()
-
-        // Try Supabase Auth first if configured
-        val supabaseAttempt = if (supabase.isConfigured && cleanId.contains("@")) {
-            supabase.signInWithPassword(cleanId, "IBOS_$cleanPin!")
-        } else {
-            null
-        }
-
-        if (supabaseAttempt != null && supabaseAttempt.isSuccess) {
-            val auth = supabaseAttempt.getOrThrow()
-            var profile = db.profileDao().getProfile(auth.userId)
-            if (profile == null) {
-                profile = ProfileEntity(
-                    id = auth.userId,
-                    fullName = cleanId.substringBefore("@"),
-                    businessName = "My IBOS Store",
-                    category = "Spaza & FMCG",
-                    region = "Soweto",
-                    phone = "",
-                    email = cleanId,
-                    pinHash = StarterSeeds.hashPin(cleanPin),
-                    operatorCode = CurrencyUtils.generateOperatorCode()
-                )
-                db.profileDao().upsert(profile)
-                seedNewMerchant(profile.id)
-            }
-            prefs.saveSession(profile.id, auth.accessToken, keepActive)
-            hydrateFromRemote(profile.id, auth.accessToken)
-            IbosSyncWorker.enqueueImmediate(context)
-            return Result.success(profile)
-        }
-
-        // Offline local profile lookup
+        // Local terminal profile authentication verified with salted PBKDF2 hash
         val local = db.profileDao().findByIdentifier(cleanId)
         if (local != null) {
-            if (local.pinHash == StarterSeeds.hashPin(cleanPin) || (cleanId.equals(StarterSeeds.DEMO_EMAIL, true) && cleanPin == StarterSeeds.DEMO_PIN)) {
-                prefs.saveSession(local.id, null, keepActive)
+            if (PinHasher.verifyPin(cleanPin, local.pinHash)) {
+                if (PinHasher.needsRehash(local.pinHash)) {
+                    db.profileDao().upsert(local.copy(pinHash = PinHasher.hashPin(cleanPin)))
+                }
+                ensureComplianceInitialized(local.id)
+                prefs.saveSession(local.id, keepActive)
                 return Result.success(local)
             }
             return Result.failure(IllegalArgumentException("Incorrect Operator PIN. Try again."))
         }
 
-        // Demo credentials shortcut safeguard
-        if (cleanId.equals(StarterSeeds.DEMO_EMAIL, true) && cleanPin == StarterSeeds.DEMO_PIN) {
-            val demo = StarterSeeds.demoProfile()
-            db.profileDao().upsert(demo)
-            seedNewMerchant(demo.id)
-            prefs.saveSession(demo.id, null, keepActive)
-            return Result.success(demo)
-        }
-
-        return Result.failure(IllegalArgumentException("No local terminal found for $cleanId. Use Create Account or Sign in with Google."))
+        return Result.failure(
+            IllegalArgumentException("No account found for $cleanId on this device. Use Create Account or Continue with Google.")
+        )
     }
 
     suspend fun createAccount(
@@ -154,28 +133,11 @@ class IbosRepository(
         if (fullName.isBlank() || businessName.isBlank() || pin.length < 4) {
             return Result.failure(IllegalArgumentException("Complete name, business name, and a 4-digit PIN."))
         }
-        val cleanEmail = email.trim().ifBlank { "${phone.filter { it.isDigit() }.ifBlank { UUID.randomUUID().toString().take(6) }}@merchant.ibos.africa" }
-        val opCode = CurrencyUtils.generateOperatorCode()
-
-        var userId = "local-${UUID.randomUUID()}"
-        var accessToken: String? = null
-
-        if (supabase.isConfigured) {
-            val metadata = JSONObject().apply {
-                put("full_name", fullName.trim())
-                put("business_name", businessName.trim())
-                put("category", category)
-                put("region", region)
-                put("phone", phone.trim())
-                put("operator_code", opCode)
-            }
-            val remote = supabase.signUp(cleanEmail, "IBOS_$pin!", metadata)
-            if (remote.isSuccess) {
-                val res = remote.getOrThrow()
-                userId = res.userId
-                accessToken = res.accessToken
-            }
+        val cleanEmail = email.trim().ifBlank {
+            "${phone.filter { it.isDigit() }.ifBlank { UUID.randomUUID().toString().take(6) }}@merchant.ibos.africa"
         }
+        val opCode = CurrencyUtils.generateOperatorCode()
+        val userId = "local-${UUID.randomUUID()}"
 
         val profile = ProfileEntity(
             id = userId,
@@ -185,7 +147,7 @@ class IbosRepository(
             region = region,
             phone = phone.trim(),
             email = cleanEmail,
-            pinHash = StarterSeeds.hashPin(pin.trim()),
+            pinHash = PinHasher.hashPin(pin.trim()),
             operatorCode = opCode,
             openingFloatZar = openingFloatZar,
             monthlyTurnoverEstZar = monthlyTurnoverEstZar
@@ -193,7 +155,7 @@ class IbosRepository(
 
         db.withTransaction {
             db.profileDao().upsert(profile)
-            seedNewMerchant(userId)
+            db.complianceDao().upsertAll(ComplianceMilestones.defaultsForUser(userId))
             val env = SyncPayloadSerializer.serializeProfile(profile)
             db.syncQueueDao().enqueue(
                 SyncQueueEntity(
@@ -204,7 +166,7 @@ class IbosRepository(
                 )
             )
         }
-        prefs.saveSession(userId, accessToken, keepActive = true)
+        prefs.saveSession(userId, keepActive = true)
         IbosSyncWorker.enqueueImmediate(context)
         return Result.success(profile)
     }
@@ -232,6 +194,7 @@ class IbosRepository(
                 updatedAt = System.currentTimeMillis()
             )
             db.profileDao().upsert(refreshed)
+            ensureComplianceInitialized(uid)
             refreshed
         } else {
             val storeLabel = cleanName.substringBefore(" ").let { first ->
@@ -245,14 +208,14 @@ class IbosRepository(
                 region = "Soweto",
                 phone = phone.trim(),
                 email = cleanEmail,
-                pinHash = StarterSeeds.hashPin(UUID.randomUUID().toString()),
+                pinHash = PinHasher.hashPin(UUID.randomUUID().toString()),
                 operatorCode = CurrencyUtils.generateOperatorCode(),
-                openingFloatZar = 500.0,
-                monthlyTurnoverEstZar = 25000.0
+                openingFloatZar = 0.0,
+                monthlyTurnoverEstZar = 0.0
             )
             db.withTransaction {
                 db.profileDao().upsert(created)
-                seedNewMerchant(uid)
+                db.complianceDao().upsertAll(ComplianceMilestones.defaultsForUser(uid))
                 val env = SyncPayloadSerializer.serializeProfile(created)
                 db.syncQueueDao().enqueue(
                     SyncQueueEntity(
@@ -265,12 +228,51 @@ class IbosRepository(
             }
             created
         }
-        prefs.saveSession(profile.id, accessToken = null, keepActive = keepActive)
+        prefs.saveSession(profile.id, keepActive = keepActive)
+        // Sync Google-authenticated merchant data with Cloud Firestore
+        firestore?.pullAllIntoRoom(uid, db, forcePreferRemoteProfile = (existing == null))
+        val syncedProfile = db.profileDao().getProfile(uid) ?: profile
+        firestore?.pushProfile(syncedProfile)
         IbosSyncWorker.enqueueImmediate(context)
-        return Result.success(profile)
+        return Result.success(syncedProfile)
     }
 
     suspend fun signOut() {
+        prefs.clearSession()
+    }
+
+    /**
+     * Permanently deletes the merchant's local profile, business records, queued sync items,
+     * cached voice pitches, session state, and cloud Firestore documents (for Google accounts).
+     */
+    suspend fun deleteAccount(userId: String) {
+        // Attempt Firestore cleanup when signed in with Firebase Auth
+        firestore?.deleteUserData(userId)
+
+        // Clean up any locally recorded loan audio pitch files
+        val loans = db.loanDao().observeAll(userId).first()
+        loans.mapNotNull { it.voicePitchPath }.forEach { path ->
+            runCatching {
+                val file = File(path)
+                val cacheRoot = context.cacheDir.canonicalPath + File.separator
+                if (file.canonicalPath.startsWith(cacheRoot) && file.exists()) {
+                    file.delete()
+                }
+            }
+        }
+
+        db.withTransaction {
+            db.loanDao().deleteEndorsementsForUser(userId)
+            db.loanDao().deleteAllForUser(userId)
+            db.inventoryDao().deleteAllForUser(userId)
+            db.saleDao().deleteAllForUser(userId)
+            db.expenseDao().deleteAllForUser(userId)
+            db.stokvelDao().deleteAllForUser(userId)
+            db.debtorDao().deleteAllForUser(userId)
+            db.complianceDao().deleteAllForUser(userId)
+            db.syncQueueDao().deleteForUser(userId)
+            db.profileDao().deleteById(userId)
+        }
         prefs.clearSession()
     }
 
@@ -291,6 +293,36 @@ class IbosRepository(
                     targetTable = env.targetTable,
                     recordId = env.recordId,
                     payloadJson = env.payloadJson
+                )
+            )
+        }
+        IbosSyncWorker.enqueueImmediate(context)
+    }
+
+    suspend fun updateComplianceMilestone(
+        userId: String,
+        itemId: String,
+        completed: Boolean,
+        referenceNumber: String,
+        expiryLabel: String
+    ) {
+        db.withTransaction {
+            db.complianceDao().updateMilestone(
+                id = itemId,
+                userId = userId,
+                completed = completed,
+                referenceNumber = referenceNumber.trim(),
+                expiryLabel = expiryLabel.trim()
+            )
+            db.syncQueueDao().enqueue(
+                SyncQueueEntity(
+                    actionType = "COMPLIANCE_UPDATE",
+                    targetTable = "compliance_items",
+                    recordId = itemId,
+                    payloadJson = JSONObject().apply {
+                        put("id", itemId)
+                        put("user_id", userId)
+                    }.toString()
                 )
             )
         }
@@ -511,6 +543,25 @@ class IbosRepository(
         inventoryValueZar: Double,
         voicePitchPath: String?
     ): LoanEntity {
+        val salesSnap = db.saleDao().observeAll(userId).first()
+        val expensesSnap = db.expenseDao().observeAll(userId).first()
+        val invSnap = db.inventoryDao().getAll(userId)
+        val debtorsSnap = db.debtorDao().getAll(userId)
+        val stokvelSnap = db.stokvelDao().observeAll(userId).first()
+        val compSnap = db.complianceDao().getAll(userId)
+
+        val trust = TrustScoreEngine.calculate(
+            salesCount = salesSnap.size,
+            totalRevenueZar = salesSnap.sumOf { it.totalZar },
+            expenseCount = expensesSnap.size,
+            inventoryCount = invSnap.size,
+            settledDebtorsCount = debtorsSnap.count { it.settled },
+            totalDebtorsCount = debtorsSnap.size,
+            stokvelContributionCount = stokvelSnap.size,
+            complianceCompleted = compSnap.count { it.completed },
+            complianceTotal = compSnap.size
+        )
+
         val loan = LoanEntity(
             loanId = "LN-${(100000..999999).random()}",
             borrowerId = userId,
@@ -521,18 +572,17 @@ class IbosRepository(
             dailyAmountZar = dailyAmountZar,
             avgDailySalesZar = avgDailySalesZar,
             inventoryValueZar = inventoryValueZar,
-            trustScore = 84,
+            trustScore = trust.communityTrustScore,
             voicePitchPath = voicePitchPath,
             status = "UNDER_REVIEW"
         )
         db.withTransaction {
             db.loanDao().insert(loan)
-            db.loanDao().insertEndorsement(
-                LoanEndorsementEntity("end_1_${loan.loanId}", loan.loanId, "Mama Dlamini Wholesalers")
-            )
-            db.loanDao().insertEndorsement(
-                LoanEndorsementEntity("end_2_${loan.loanId}", loan.loanId, "Gauteng Traders Circle #4")
-            )
+            trust.endorsements.forEachIndexed { idx, end ->
+                db.loanDao().insertEndorsement(
+                    LoanEndorsementEntity("end_${idx}_${loan.loanId}", loan.loanId, end.title, end.badge.uppercase())
+                )
+            }
             val env = SyncPayloadSerializer.serializeLoan(loan)
             db.syncQueueDao().enqueue(
                 SyncQueueEntity(
@@ -545,32 +595,6 @@ class IbosRepository(
         }
         IbosSyncWorker.enqueueImmediate(context)
         return loan
-    }
-
-    private suspend fun hydrateFromRemote(userId: String, accessToken: String?) {
-        if (!supabase.isConfigured) return
-        val remoteInventory = supabase.fetchTable("inventory", accessToken, "user_id", userId).getOrNull()
-        if (remoteInventory != null && remoteInventory.length() > 0) {
-            val list = buildList {
-                for (i in 0 until remoteInventory.length()) {
-                    val row = remoteInventory.getJSONObject(i)
-                    val data = row.optJSONObject("data") ?: continue
-                    add(
-                        InventoryEntity(
-                            id = row.getString("id"),
-                            userId = userId,
-                            name = data.optString("name", "Item"),
-                            costPriceZar = data.optDouble("cost_price_zar", 0.0),
-                            sellingPriceZar = data.optDouble("selling_price_zar", 0.0),
-                            quantity = data.optInt("quantity", 0),
-                            lowStockThreshold = data.optInt("low_stock_threshold", 5),
-                            unit = data.optString("unit", "unit")
-                        )
-                    )
-                }
-            }
-            if (list.isNotEmpty()) db.inventoryDao().upsertAll(list)
-        }
     }
 
     suspend fun getActiveUserId(): String? = prefs.sessionFlow.first().userId

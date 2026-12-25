@@ -1,6 +1,12 @@
 package com.example.ui.screens.dashboard
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CreditScore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Mic
@@ -44,36 +51,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.DebtorEntity
 import com.example.data.local.ProfileEntity
 import com.example.domain.model.StaticCatalogData
 import com.example.domain.util.CurrencyCode
 import com.example.domain.util.CurrencyUtils
 import com.example.ui.components.AmberTag
+import com.example.ui.components.AnimatedMetricText
+import com.example.ui.components.CashflowRatioBar
 import com.example.ui.components.DebtorsBookModal
 import com.example.ui.components.EmeraldTag
 import com.example.ui.components.IbosCard
 import com.example.ui.components.IbosHeroCard
 import com.example.ui.components.LogExpenseModal
 import com.example.ui.components.QrCodeImage
+import com.example.ui.components.SectionHeader
 import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.pressableCard
+import com.example.ui.theme.AmberBg
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.AppBackground
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderObsidian
 import com.example.ui.theme.Emerald
+import com.example.ui.theme.EmeraldBg
 import com.example.ui.theme.EmeraldDarkText
 import com.example.ui.theme.JetBlack
 import com.example.ui.theme.MutedSurface
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.Obsidian
+import com.example.ui.theme.ObsidianDeep
+import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.Rose
+import com.example.ui.theme.RoseBg
 import com.example.ui.theme.RoseDarkText
 import com.example.ui.theme.SubtleText
 import com.example.ui.theme.SurfaceWhite
@@ -131,7 +151,7 @@ fun DashboardScreen(
 
         // Header
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -139,13 +159,22 @@ fun DashboardScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
+                            text = "MERCHANT COMMAND",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.0.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MutedText
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
                             text = storeName,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = JetBlack,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -163,7 +192,7 @@ fun DashboardScreen(
                             )
                         }
                     }
-                    EmeraldTag("Verified Enterprise")
+                    EmeraldTag("Verified")
                 }
 
                 SegmentedToggle(
@@ -194,10 +223,16 @@ fun DashboardScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                Text(
+                AnimatedMetricText(
                     text = CurrencyUtils.formatMoney(metrics.netOperatingMarginZar, CurrencyCode.ZAR),
-                    style = monoNumericStyle(30f, FontWeight.Bold, -0.8f),
+                    style = monoNumericStyle(32f, FontWeight.Bold, -0.9f),
                     color = SurfaceWhite
+                )
+
+                Spacer(Modifier.height(10.dp))
+                CashflowRatioBar(
+                    inflow = metrics.totalRevenueZar,
+                    outflow = metrics.totalExpensesZar
                 )
 
                 Spacer(Modifier.height(14.dp))
@@ -213,23 +248,19 @@ fun DashboardScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Inflows", style = MaterialTheme.typography.labelSmall, color = SubtleText)
                         Spacer(Modifier.height(2.dp))
-                        Text(
+                        AnimatedMetricText(
                             text = CurrencyUtils.formatMoney(metrics.totalRevenueZar, CurrencyCode.ZAR, showSign = true),
                             style = monoNumericStyle(12f, FontWeight.SemiBold, -0.2f),
-                            color = EmeraldDarkText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = EmeraldDarkText
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Outflows", style = MaterialTheme.typography.labelSmall, color = SubtleText)
                         Spacer(Modifier.height(2.dp))
-                        Text(
+                        AnimatedMetricText(
                             text = "-${CurrencyUtils.formatMoney(metrics.totalExpensesZar, CurrencyCode.ZAR)}",
                             style = monoNumericStyle(12f, FontWeight.SemiBold, -0.2f),
-                            color = RoseDarkText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = RoseDarkText
                         )
                     }
                     Column(
@@ -248,18 +279,20 @@ fun DashboardScreen(
                             AmberTag("SARS SME", darkSurface = true)
                         }
                         Spacer(Modifier.height(2.dp))
-                        Text(
+                        AnimatedMetricText(
                             text = CurrencyUtils.formatMoney(metrics.taxResult.taxToPay, CurrencyCode.ZAR),
                             style = monoNumericStyle(12f, FontWeight.Bold, -0.2f),
-                            color = AmberGold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = AmberGold
                         )
                     }
                 }
 
                 // Analytics expanded breakdown
-                AnimatedVisibility(visible = modeIdx == 1) {
+                AnimatedVisibility(
+                    visible = modeIdx == 1,
+                    enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+                    exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(150))
+                ) {
                     Column {
                         Spacer(Modifier.height(14.dp))
                         HorizontalDivider(color = BorderObsidian)
@@ -363,6 +396,7 @@ fun DashboardScreen(
         // 2x2 Operational Action Cards
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(eyebrow = "Quick Actions", title = "Daily Operations")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -372,6 +406,7 @@ fun DashboardScreen(
                         subtitle = "Instant POS checkout",
                         icon = Icons.Default.PointOfSale,
                         tint = Emerald,
+                        badgeBg = EmeraldBg,
                         modifier = Modifier.weight(1f).testTag("action_record_sale"),
                         onClick = onNavigateTerminal
                     )
@@ -380,6 +415,7 @@ fun DashboardScreen(
                         subtitle = "Expense or restock",
                         icon = Icons.Default.ReceiptLong,
                         tint = Rose,
+                        badgeBg = RoseBg,
                         modifier = Modifier.weight(1f).testTag("action_log_outflow"),
                         onClick = { showExpenseModal = true }
                     )
@@ -392,7 +428,8 @@ fun DashboardScreen(
                         title = "Customer Credit",
                         subtitle = "Owing: ${CurrencyUtils.formatMoney(metrics.totalDebtorsZar, CurrencyCode.ZAR)}",
                         icon = Icons.Default.AccountBalanceWallet,
-                        tint = JetBlack,
+                        tint = Obsidian,
+                        badgeBg = MutedSurface,
                         modifier = Modifier.weight(1f).testTag("action_customer_credit"),
                         onClick = { showDebtorsModal = true }
                     )
@@ -400,7 +437,8 @@ fun DashboardScreen(
                         title = "Inventory Catalog",
                         subtitle = "${metrics.lowStockCount} low stock alert(s)",
                         icon = Icons.Default.Inventory2,
-                        tint = JetBlack,
+                        tint = Obsidian,
+                        badgeBg = MutedSurface,
                         modifier = Modifier.weight(1f).testTag("action_inventory_catalog"),
                         onClick = onNavigateStock
                     )
@@ -415,51 +453,81 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = Obsidian,
+                    border = BorderStroke(1.dp, BorderObsidian),
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .weight(1.3f)
-                        .clickable(onClick = onNavigateAssistant)
+                        .pressableCard(onClick = onNavigateAssistant, cornerRadius = 16.dp)
                         .testTag("open_assistant_strip")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(AmberGold.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Mic, contentDescription = null, tint = AmberGold, modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier.drawWithCache {
+                            val bg = Brush.linearGradient(
+                                colors = listOf(ObsidianElevated, ObsidianDeep),
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height)
+                            )
+                            val glow = Brush.radialGradient(
+                                colors = listOf(AmberGold.copy(alpha = 0.14f), Color.Transparent),
+                                center = Offset(size.width * 0.15f, size.height * 0.5f),
+                                radius = size.minDimension * 1.1f
+                            )
+                            onDrawBehind {
+                                drawRect(bg)
+                                drawRect(glow)
+                            }
                         }
-                        Column {
-                            Text("Voice Assistant", style = MaterialTheme.typography.titleSmall, color = SurfaceWhite)
-                            Text("13 languages · Market & suppliers", style = MaterialTheme.typography.labelSmall, color = SubtleText, maxLines = 1)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(AmberGold.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = null, tint = AmberGold, modifier = Modifier.size(18.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Voice Desk", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = SurfaceWhite)
+                                Text("13 languages · Intel", style = MaterialTheme.typography.labelSmall, color = SubtleText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = SurfaceWhite,
                     border = BorderStroke(1.dp, BorderHairline),
+                    shadowElevation = 1.dp,
                     modifier = Modifier
-                        .weight(0.9f)
-                        .clickable(onClick = onNavigateTools)
+                        .weight(0.95f)
+                        .pressableCard(onClick = onNavigateTools, cornerRadius = 16.dp)
                         .testTag("open_tools_strip")
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Icon(Icons.Default.Build, contentDescription = null, tint = Obsidian, modifier = Modifier.size(18.dp))
-                        Column {
-                            Text("Tools", style = MaterialTheme.typography.titleSmall, color = JetBlack)
-                            Text("5 modules", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(MutedSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Build, contentDescription = null, tint = Obsidian, modifier = Modifier.size(18.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Tools", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = JetBlack)
+                            Text("5 modules", style = MaterialTheme.typography.labelSmall, color = MutedText, maxLines = 1)
                         }
                     }
                 }
@@ -468,62 +536,74 @@ fun DashboardScreen(
 
         // Local Commodity & Supplier Intelligence
         item {
-            IbosCard(padding = 16.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Commodity & Supplier Intel", style = MaterialTheme.typography.titleMedium, color = JetBlack)
-                    Text("7-day trend", style = MaterialTheme.typography.labelSmall, color = MutedText)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                    Text("Commodity", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(1.6f))
-                    Text("Wholesale", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(1f))
-                    Text("Retail", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(0.9f))
-                    Text("7d", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.weight(0.8f))
-                }
-                HorizontalDivider(color = BorderHairline)
-                StaticCatalogData.commodities.forEach { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(item.name, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = JetBlack, modifier = Modifier.weight(1.6f))
-                        Text(
-                            "R${"%.2f".format(item.avgWholesaleZar)}",
-                            style = monoNumericStyle(11f, FontWeight.Medium),
-                            color = MutedText,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            "R${"%.2f".format(item.recommendedRetailZar)}",
-                            style = monoNumericStyle(11f, FontWeight.SemiBold),
-                            color = JetBlack,
-                            modifier = Modifier.weight(0.9f)
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.weight(0.8f)
-                        ) {
-                            Icon(
-                                imageVector = if (item.isUp) Icons.Default.TrendingUp else Icons.Default.TrendingDown,
-                                contentDescription = null,
-                                tint = if (item.isUp) Emerald else Rose,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                item.trend7d,
-                                style = monoNumericStyle(10f, FontWeight.Bold),
-                                color = if (item.isUp) Emerald else Rose
-                            )
-                        }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(
+                    eyebrow = "Market Pulse",
+                    title = "Commodity & Supplier Intel",
+                    trailing = "7-day trend"
+                )
+                IbosCard(padding = 16.dp) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        Text("COMMODITY", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(1.55f))
+                        Text("WHOLESALE", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(1f))
+                        Text("RETAIL", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(0.85f))
+                        Text("7D", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MutedText, modifier = Modifier.weight(0.95f))
                     }
                     HorizontalDivider(color = BorderHairline)
+                    StaticCatalogData.commodities.forEachIndexed { idx, item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                item.name,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = JetBlack,
+                                modifier = Modifier.weight(1.55f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "R${"%.2f".format(item.avgWholesaleZar)}",
+                                style = monoNumericStyle(11f, FontWeight.Medium),
+                                color = MutedText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "R${"%.2f".format(item.recommendedRetailZar)}",
+                                style = monoNumericStyle(11f, FontWeight.Bold),
+                                color = JetBlack,
+                                modifier = Modifier.weight(0.85f)
+                            )
+                            Box(modifier = Modifier.weight(0.95f), contentAlignment = Alignment.CenterStart) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (item.isUp) EmeraldBg else RoseBg)
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (item.isUp) Icons.Default.TrendingUp else Icons.Default.TrendingDown,
+                                        contentDescription = null,
+                                        tint = if (item.isUp) Emerald else Rose,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        item.trend7d,
+                                        style = monoNumericStyle(10f, FontWeight.Bold),
+                                        color = if (item.isUp) Emerald else Rose
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < StaticCatalogData.commodities.lastIndex) {
+                            HorizontalDivider(color = BorderHairline)
+                        }
+                    }
                 }
             }
         }
@@ -538,11 +618,19 @@ fun DashboardScreen(
                     padding = 14.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(onClick = onNavigateCapital)
+                        .pressableCard(onClick = onNavigateCapital, cornerRadius = 16.dp)
                         .testTag("dashboard_working_capital_card")
                 ) {
-                    Icon(Icons.Default.CreditScore, contentDescription = null, tint = Obsidian, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(EmeraldBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.CreditScore, contentDescription = null, tint = Emerald, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text("Working Capital", style = MaterialTheme.typography.labelLarge, color = JetBlack)
                     Spacer(Modifier.height(2.dp))
                     Text("R 15,000.00", style = monoNumericStyle(15f, FontWeight.Bold), color = Emerald)
@@ -553,15 +641,23 @@ fun DashboardScreen(
                     padding = 14.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(onClick = onNavigateStock)
+                        .pressableCard(onClick = onNavigateStock, cornerRadius = 16.dp)
                 ) {
-                    Icon(
-                        Icons.Default.WarningAmber,
-                        contentDescription = null,
-                        tint = if (metrics.lowStockCount > 0) AmberGold else MutedText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (metrics.lowStockCount > 0) AmberBg else EmeraldBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.WarningAmber,
+                            contentDescription = null,
+                            tint = if (metrics.lowStockCount > 0) AmberGold else Emerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text("Stock Warnings", style = MaterialTheme.typography.labelLarge, color = JetBlack)
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -584,30 +680,55 @@ private fun QuickActionTile(
     subtitle: String,
     icon: ImageVector,
     tint: Color,
+    badgeBg: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.pressableCard(onClick = onClick, cornerRadius = 16.dp),
         shape = RoundedCornerShape(16.dp),
         color = SurfaceWhite,
         border = BorderStroke(1.dp, BorderHairline),
         shadowElevation = 1.dp
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MutedSurface),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(badgeBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+                }
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MutedText.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
-            Spacer(Modifier.height(10.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = JetBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = JetBlack,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

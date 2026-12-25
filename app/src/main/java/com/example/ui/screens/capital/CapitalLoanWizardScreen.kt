@@ -80,6 +80,7 @@ import com.example.ui.theme.Rose
 import com.example.ui.theme.SubtleText
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.monoNumericStyle
+import com.example.domain.model.TrustScoreSummary
 import com.example.ui.viewmodel.IbosDashboardMetrics
 import java.io.File
 
@@ -87,6 +88,7 @@ import java.io.File
 @Composable
 fun CapitalLoanWizardScreen(
     metrics: IbosDashboardMetrics,
+    trustSummary: TrustScoreSummary,
     onBack: () -> Unit,
     onSubmit: (amountZar: Double, purpose: String, durationDays: Int, repaymentType: String, voicePitchPath: String?) -> Unit
 ) {
@@ -295,32 +297,41 @@ fun CapitalLoanWizardScreen(
             }
 
             4 -> {
-                Text("Community Trust Endorsements", style = MaterialTheme.typography.headlineMedium, color = JetBlack)
+                Text("Community Trust Signals", style = MaterialTheme.typography.headlineMedium, color = JetBlack)
                 Spacer(Modifier.height(10.dp))
                 IbosHeroCard(padding = 20.dp) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
-                            Text("Community Trust Score", style = MaterialTheme.typography.labelLarge, color = SubtleText)
-                            Text("84 / 100", style = monoNumericStyle(28f, FontWeight.Bold), color = EmeraldDarkText)
+                            Text("Calculated Trust Score", style = MaterialTheme.typography.labelLarge, color = SubtleText)
+                            Text("${trustSummary.communityTrustScore} / 100", style = monoNumericStyle(28f, FontWeight.Bold), color = EmeraldDarkText)
+                            Text(trustSummary.standingLabel, style = MaterialTheme.typography.labelSmall, color = SubtleText)
                         }
                         Icon(Icons.Default.Verified, contentDescription = null, tint = EmeraldDarkText, modifier = Modifier.size(36.dp))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 IbosCard(padding = 16.dp) {
-                    listOf(
-                        "Mama Dlamini Wholesalers" to "Verified Trade Account · 14 orders",
-                        "Gauteng Traders Circle #4" to "Active Stokvel Member · On-time",
-                        "Soweto Informal Traders Syndicate" to "COOP-4091 Good Standing"
-                    ).forEach { (name, sub) ->
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(name, style = MaterialTheme.typography.titleSmall, color = JetBlack)
-                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                    if (trustSummary.endorsements.isEmpty()) {
+                        Text("No verified activity signals yet", style = MaterialTheme.typography.titleSmall, color = JetBlack)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Record POS sales, stock items, settled customer tabs, stokvel contributions, or compliance checkpoints to build your score.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
+                    } else {
+                        trustSummary.endorsements.forEachIndexed { idx, end ->
+                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(end.title, style = MaterialTheme.typography.titleSmall, color = JetBlack)
+                                    Text(end.subtitle, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                }
+                                EmeraldTag(end.badge)
                             }
-                            EmeraldTag("Endorsed")
+                            if (idx < trustSummary.endorsements.lastIndex) {
+                                HorizontalDivider(color = BorderHairline)
+                            }
                         }
-                        HorizontalDivider(color = BorderHairline)
                     }
                 }
             }
@@ -403,9 +414,16 @@ fun CapitalLoanWizardScreen(
                     MetricRow("Tenure", "$durationDays days")
                     MetricRow("Daily Installment (5% fee)", CurrencyUtils.formatMoney(dailyInstallment))
                     MetricRow("Repayment Method", repaymentType)
-                    MetricRow("Trust Score", "84 / 100")
+                    MetricRow("Trust Score", "${trustSummary.communityTrustScore} / 100")
+                    MetricRow("Standing", trustSummary.standingLabel)
                     MetricRow("Voice Pitch", if (recordedPath != null) "Attached" else "None")
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Note: Figures shown are indicative estimates only and do not constitute a binding credit offer. Applications are logged locally for review.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedText
+                )
             }
         }
 

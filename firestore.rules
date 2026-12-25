@@ -1,0 +1,308 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isPastOrNow(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // Validators
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+        'fullName', 'businessName', 'category', 'region', 'phone', 'email',
+        'operatorCode', 'openingFloatZar', 'monthlyTurnoverEstZar', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'fullName', 'businessName', 'category', 'region', 'phone', 'email',
+        'operatorCode', 'openingFloatZar', 'monthlyTurnoverEstZar', 'createdAt', 'updatedAt'
+      ])
+      && isBoundedString(data.fullName, 1, 120)
+      && isBoundedString(data.businessName, 1, 120)
+      && isBoundedString(data.category, 1, 80)
+      && isBoundedString(data.region, 1, 80)
+      && isBoundedString(data.phone, 0, 40)
+      && isBoundedString(data.email, 0, 160)
+      && isBoundedString(data.operatorCode, 1, 32)
+      && isNonNegNumber(data.openingFloatZar, 100000000)
+      && isNonNegNumber(data.monthlyTurnoverEstZar, 100000000)
+      && isPastOrNow(data.createdAt)
+      && isPastOrNow(data.updatedAt);
+    }
+
+    function isValidInventory(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'name', 'costPriceZar', 'sellingPriceZar',
+        'quantity', 'lowStockThreshold', 'unit', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'name', 'costPriceZar', 'sellingPriceZar',
+        'quantity', 'lowStockThreshold', 'unit', 'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && isBoundedString(data.name, 1, 120)
+      && isNonNegNumber(data.costPriceZar, 10000000)
+      && isNonNegNumber(data.sellingPriceZar, 10000000)
+      && data.quantity is int && data.quantity >= 0 && data.quantity <= 10000000
+      && data.lowStockThreshold is int && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 1000000
+      && isBoundedString(data.unit, 1, 40)
+      && isPastOrNow(data.createdAt)
+      && isPastOrNow(data.updatedAt);
+    }
+
+    function isValidSale(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'totalZar', 'itemCount', 'paymentMethod',
+        'itemsJson', 'currencyDisplayed', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'totalZar', 'itemCount', 'paymentMethod',
+        'itemsJson', 'currencyDisplayed', 'createdAt'
+      ])
+      && data.userId == userId
+      && isNonNegNumber(data.totalZar, 10000000)
+      && data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 100000
+      && data.paymentMethod in ['CASH', 'CARD', 'QR']
+      && isBoundedString(data.itemsJson, 2, 16000)
+      && isBoundedString(data.currencyDisplayed, 1, 8)
+      && isPastOrNow(data.createdAt);
+    }
+
+    function isValidExpense(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'title', 'category', 'amountZar', 'notes', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'title', 'category', 'amountZar', 'notes', 'createdAt'
+      ])
+      && data.userId == userId
+      && isBoundedString(data.title, 1, 140)
+      && isBoundedString(data.category, 1, 80)
+      && isNonNegNumber(data.amountZar, 10000000)
+      && isBoundedString(data.notes, 0, 1000)
+      && isPastOrNow(data.createdAt);
+    }
+
+    function isValidDebtor(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'customerName', 'phone', 'amountZar', 'note', 'settled', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'customerName', 'phone', 'amountZar', 'note', 'settled', 'updatedAt'
+      ])
+      && data.userId == userId
+      && isBoundedString(data.customerName, 1, 120)
+      && isBoundedString(data.phone, 0, 40)
+      && isNonNegNumber(data.amountZar, 10000000)
+      && isBoundedString(data.note, 0, 500)
+      && data.settled is bool
+      && isPastOrNow(data.updatedAt);
+    }
+
+    function isValidStokvel(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'circleName', 'amountZar', 'cycleMonth', 'status', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'circleName', 'amountZar', 'cycleMonth', 'status', 'createdAt'
+      ])
+      && data.userId == userId
+      && isBoundedString(data.circleName, 1, 120)
+      && isNonNegNumber(data.amountZar, 10000000)
+      && isBoundedString(data.cycleMonth, 1, 40)
+      && data.status in ['PAID', 'PENDING']
+      && isPastOrNow(data.createdAt);
+    }
+
+    function isValidLoan(data, userId) {
+      return data.keys().hasAll([
+        'borrowerId', 'amountZar', 'purpose', 'durationDays', 'repaymentType',
+        'dailyAmountZar', 'avgDailySalesZar', 'inventoryValueZar', 'trustScore',
+        'hasVoicePitch', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'borrowerId', 'amountZar', 'purpose', 'durationDays', 'repaymentType',
+        'dailyAmountZar', 'avgDailySalesZar', 'inventoryValueZar', 'trustScore',
+        'hasVoicePitch', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.borrowerId == userId
+      && isNonNegNumber(data.amountZar, 10000000)
+      && isBoundedString(data.purpose, 1, 500)
+      && data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 3650
+      && isBoundedString(data.repaymentType, 1, 80)
+      && isNonNegNumber(data.dailyAmountZar, 1000000)
+      && isNonNegNumber(data.avgDailySalesZar, 10000000)
+      && isNonNegNumber(data.inventoryValueZar, 100000000)
+      && data.trustScore is int && data.trustScore >= 0 && data.trustScore <= 100
+      && data.hasVoicePitch is bool
+      && data.status in ['UNDER_REVIEW', 'APPROVED', 'DECLINED', 'DISBURSED', 'REPAID']
+      && isPastOrNow(data.createdAt)
+      && isPastOrNow(data.updatedAt);
+    }
+
+    function isValidCompliance(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'stageKey', 'title', 'description', 'referenceNumber',
+        'expiryLabel', 'completed', 'sortOrder', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'stageKey', 'title', 'description', 'referenceNumber',
+        'expiryLabel', 'completed', 'sortOrder', 'updatedAt'
+      ])
+      && data.userId == userId
+      && isBoundedString(data.stageKey, 1, 80)
+      && isBoundedString(data.title, 1, 140)
+      && isBoundedString(data.description, 0, 500)
+      && isBoundedString(data.referenceNumber, 0, 120)
+      && isBoundedString(data.expiryLabel, 0, 80)
+      && data.completed is bool
+      && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100
+      && isPastOrNow(data.updatedAt);
+    }
+
+    // Merchant root profile
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidProfile(incoming());
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'businessName', 'category', 'region', 'phone', 'email',
+          'operatorCode', 'openingFloatZar', 'monthlyTurnoverEstZar', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /inventory/{itemId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidInventory(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidInventory(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'costPriceZar', 'sellingPriceZar', 'quantity',
+            'lowStockThreshold', 'unit', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /sales/{saleId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(saleId)
+          && isValidSale(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(saleId);
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(expenseId)
+          && isValidExpense(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /debtors/{debtorId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(debtorId)
+          && isValidDebtor(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(debtorId)
+          && isValidDebtor(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'customerName', 'phone', 'amountZar', 'note', 'settled', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(debtorId);
+      }
+
+      match /stokvel_contributions/{contributionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(contributionId)
+          && isValidStokvel(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(contributionId);
+      }
+
+      match /loans/{loanId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(loanId)
+          && isValidLoan(incoming(), userId)
+          && incoming().status == 'UNDER_REVIEW';
+        allow update: if isOwner(userId)
+          && isValidId(loanId)
+          && isValidLoan(incoming(), userId)
+          && incoming().borrowerId == existing().borrowerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().status == existing().status
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'purpose', 'hasVoicePitch', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(loanId);
+      }
+
+      match /compliance_items/{itemId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidCompliance(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidCompliance(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'stageKey', 'title', 'description', 'referenceNumber',
+            'expiryLabel', 'completed', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+    }
+  }
+}

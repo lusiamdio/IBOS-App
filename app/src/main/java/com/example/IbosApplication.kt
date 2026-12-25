@@ -4,29 +4,32 @@ import android.app.Application
 import com.example.data.local.IbosDatabase
 import com.example.data.local.SessionPreferences
 import com.example.data.remote.GeminiAiRepository
-import com.example.data.remote.SupabaseRestClient
+import com.example.data.remote.IbosFirestoreRepository
 import com.example.data.repository.IbosRepository
 import com.example.sync.IbosSyncWorker
 import com.example.sync.NetworkMonitor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class IbosApplication : Application() {
-    lateinit var database: IbosDatabase
-        private set
-    lateinit var repository: IbosRepository
-        private set
-    lateinit var aiRepository: GeminiAiRepository
-        private set
-    lateinit var networkMonitor: NetworkMonitor
-        private set
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val database: IbosDatabase by lazy { IbosDatabase.getInstance(this) }
+    val firestoreRepository: IbosFirestoreRepository by lazy { IbosFirestoreRepository(this) }
+    val repository: IbosRepository by lazy {
+        IbosRepository(this, database, SessionPreferences(this), firestoreRepository)
+    }
+    val aiRepository: GeminiAiRepository by lazy { GeminiAiRepository() }
+    val networkMonitor: NetworkMonitor by lazy { NetworkMonitor(this) }
 
     override fun onCreate() {
         super.onCreate()
-        database = IbosDatabase.getInstance(this)
-        val prefs = SessionPreferences(this)
-        val supabase = SupabaseRestClient()
-        repository = IbosRepository(this, database, prefs, supabase)
-        aiRepository = GeminiAiRepository()
-        networkMonitor = NetworkMonitor(this)
-        IbosSyncWorker.schedulePeriodic(this)
+        // Defer WorkManager DB initialization and periodic scheduling off the main thread
+        // to avoid blocking startup frame rendering and SurfaceSyncGroup.
+        appScope.launch {
+            IbosSyncWorker.schedulePeriodic(this@IbosApplication)
+        }
     }
 }

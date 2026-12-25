@@ -7,13 +7,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.local.ComplianceItemEntity
 import com.example.data.local.DebtorEntity
 import com.example.data.local.ExpenseEntity
 import com.example.data.local.InventoryEntity
 import com.example.data.local.LoanEntity
 import com.example.data.local.ProfileEntity
 import com.example.data.local.SaleEntity
-import com.example.data.local.StarterSeeds
 import com.example.data.local.StokvelContributionEntity
 import com.example.data.remote.GeminiAiRepository
 import com.example.data.repository.IbosRepository
@@ -24,12 +24,15 @@ import com.example.domain.model.ChatMessage
 import com.example.domain.model.ScannedReceiptResult
 import com.example.domain.model.StockAuditItem
 import com.example.domain.model.SyncStatus
+import com.example.domain.model.TrustScoreEngine
+import com.example.domain.model.TrustScoreSummary
 import com.example.domain.tax.SarsSbcTaxResult
 import com.example.domain.tax.SarsTaxEngine
 import com.example.domain.util.CurrencyCode
 import com.example.domain.util.CurrencyUtils
 import com.example.sync.NetworkMonitor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,6 +114,31 @@ class IbosViewModel(
     val debtors: StateFlow<List<DebtorEntity>> = activeUserId
         .flatMapLatest { uid -> if (uid.isNullOrBlank()) flowOf(emptyList()) else repository.observeDebtors(uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val complianceItems: StateFlow<List<ComplianceItemEntity>> = activeUserId
+        .flatMapLatest { uid -> if (uid.isNullOrBlank()) flowOf(emptyList()) else repository.observeCompliance(uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val trustSummary: StateFlow<TrustScoreSummary> = combine(
+        combine(sales, expenses, inventory) { s, e, i -> Triple(s, e, i) },
+        combine(debtors, stokvelContributions, complianceItems) { d, st, c -> Triple(d, st, c) }
+    ) { (sList, eList, iList), (dList, stList, cList) ->
+        TrustScoreEngine.calculate(
+            salesCount = sList.size,
+            totalRevenueZar = sList.sumOf { it.totalZar },
+            expenseCount = eList.size,
+            inventoryCount = iList.size,
+            settledDebtorsCount = dList.count { it.settled },
+            totalDebtorsCount = dList.size,
+            stokvelContributionCount = stList.size,
+            complianceCompleted = cList.count { it.completed },
+            complianceTotal = cList.size
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        TrustScoreEngine.calculate(0, 0.0, 0, 0, 0, 0, 0, 0, 0)
+    )
 
     val syncStatus: StateFlow<SyncStatus> = combine(
         networkMonitor.isOnline,
@@ -205,8 +233,11 @@ class IbosViewModel(
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            repository.ensureDemoSeeded()
+        viewModelScope.launch(Dispatchers.IO) {
+            val uid = repository.getActiveUserId()
+            if (!uid.isNullOrBlank()) {
+                repository.ensureComplianceInitialized(uid)
+            }
         }
     }
 
@@ -291,6 +322,40 @@ class IbosViewModel(
             clearCart()
             _chatMessages.value = emptyList()
             onSignedOut()
+        }
+    }
+
+    fun deleteAccount(onDeleted: () -> Unit) {
+        val uid = activeUserId.value ?: run {
+            onDeleted()
+            return
+        }
+        viewModelScope.launch {
+            repository.deleteAccount(uid)
+            clearCart()
+            _chatMessages.value = emptyList()
+            postBanner("Account and local records permanently deleted")
+            onDeleted()
+        }
+    }
+
+    fun updateComplianceMilestone(
+        itemId: String,
+        completed: Boolean,
+        referenceNumber: String,
+        expiryLabel: String
+    ) {
+        val uid = activeUserId.value ?: return
+        viewModelScope.launch {
+            repository.updateComplianceMilestone(uid, itemId, completed, referenceNumber, expiryLabel)
+        }
+    }
+
+    fun loadSampleInventory() {
+        val uid = activeUserId.value ?: return
+        viewModelScope.launch {
+            repository.loadSampleInventory(uid)
+            postBanner("Sample catalog items added — edit or remove anytime")
         }
     }
 

@@ -1,0 +1,246 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Merchant profile and terminal metadata (never stores PIN hashes).",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "description": "Merchant full name." },
+        "businessName": { "type": "string", "description": "Trading store name." },
+        "category": { "type": "string", "description": "Business category." },
+        "region": { "type": "string", "description": "Township or trading region." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "email": { "type": "string", "description": "Merchant email address." },
+        "operatorCode": { "type": "string", "description": "Public operator code (OP-XXXXX)." },
+        "openingFloatZar": { "type": "number", "description": "Opening drawer cash float in ZAR." },
+        "monthlyTurnoverEstZar": { "type": "number", "description": "Estimated monthly turnover in ZAR." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server last-update timestamp." }
+      },
+      "required": [
+        "fullName",
+        "businessName",
+        "category",
+        "region",
+        "phone",
+        "email",
+        "operatorCode",
+        "openingFloatZar",
+        "monthlyTurnoverEstZar",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Merchant stock SKU record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "SKU display name." },
+        "costPriceZar": { "type": "number", "description": "Unit cost price in ZAR." },
+        "sellingPriceZar": { "type": "number", "description": "Unit selling price in ZAR." },
+        "quantity": { "type": "integer", "description": "Current stock count." },
+        "lowStockThreshold": { "type": "integer", "description": "Alert threshold." },
+        "unit": { "type": "string", "description": "Unit label." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server last-update timestamp." }
+      },
+      "required": [
+        "userId",
+        "name",
+        "costPriceZar",
+        "sellingPriceZar",
+        "quantity",
+        "lowStockThreshold",
+        "unit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaleRecord": {
+      "title": "SaleRecord",
+      "description": "POS sale transaction record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "totalZar": { "type": "number", "description": "Total sale value in ZAR." },
+        "itemCount": { "type": "integer", "description": "Total item count sold." },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD", "QR"], "description": "Payment method." },
+        "itemsJson": { "type": "string", "description": "Serialized line items JSON array." },
+        "currencyDisplayed": { "type": "string", "description": "Display currency code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." }
+      },
+      "required": [
+        "userId",
+        "totalZar",
+        "itemCount",
+        "paymentMethod",
+        "itemsJson",
+        "currencyDisplayed",
+        "createdAt"
+      ]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Business expense ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Expense title." },
+        "category": { "type": "string", "description": "Expense category." },
+        "amountZar": { "type": "number", "description": "Amount in ZAR." },
+        "notes": { "type": "string", "description": "Optional notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "amountZar",
+        "notes",
+        "createdAt"
+      ]
+    },
+    "DebtorRecord": {
+      "title": "DebtorRecord",
+      "description": "Customer credit/debtor book entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "customerName": { "type": "string", "description": "Customer name." },
+        "phone": { "type": "string", "description": "Customer phone number." },
+        "amountZar": { "type": "number", "description": "Outstanding amount in ZAR." },
+        "note": { "type": "string", "description": "Optional note." },
+        "settled": { "type": "boolean", "description": "Settlement status." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server last-update timestamp." }
+      },
+      "required": [
+        "userId",
+        "customerName",
+        "phone",
+        "amountZar",
+        "note",
+        "settled",
+        "updatedAt"
+      ]
+    },
+    "StokvelRecord": {
+      "title": "StokvelRecord",
+      "description": "Stokvel savings circle contribution record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "circleName": { "type": "string", "description": "Name of the savings circle." },
+        "amountZar": { "type": "number", "description": "Contribution amount in ZAR." },
+        "cycleMonth": { "type": "string", "description": "Cycle month label." },
+        "status": { "type": "string", "enum": ["PAID", "PENDING"], "description": "Contribution status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." }
+      },
+      "required": [
+        "userId",
+        "circleName",
+        "amountZar",
+        "cycleMonth",
+        "status",
+        "createdAt"
+      ]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "Working capital loan application.",
+      "type": "object",
+      "properties": {
+        "borrowerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "amountZar": { "type": "number", "description": "Requested loan amount in ZAR." },
+        "purpose": { "type": "string", "description": "Stated loan purpose." },
+        "durationDays": { "type": "integer", "description": "Loan duration in days." },
+        "repaymentType": { "type": "string", "description": "Repayment schedule type." },
+        "dailyAmountZar": { "type": "number", "description": "Estimated daily repayment in ZAR." },
+        "avgDailySalesZar": { "type": "number", "description": "Average daily sales in ZAR." },
+        "inventoryValueZar": { "type": "number", "description": "Inventory value at application in ZAR." },
+        "trustScore": { "type": "integer", "description": "Computed trust score (0-100)." },
+        "hasVoicePitch": { "type": "boolean", "description": "Whether a local voice pitch was attached." },
+        "status": { "type": "string", "enum": ["UNDER_REVIEW", "APPROVED", "DECLINED", "DISBURSED", "REPAID"], "description": "Application status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server last-update timestamp." }
+      },
+      "required": [
+        "borrowerId",
+        "amountZar",
+        "purpose",
+        "durationDays",
+        "repaymentType",
+        "dailyAmountZar",
+        "avgDailySalesZar",
+        "inventoryValueZar",
+        "trustScore",
+        "hasVoicePitch",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ComplianceItem": {
+      "title": "ComplianceItem",
+      "description": "Business registration and regulatory milestone.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "stageKey": { "type": "string", "description": "Stable milestone stage identifier." },
+        "title": { "type": "string", "description": "Milestone title." },
+        "description": { "type": "string", "description": "Milestone description." },
+        "referenceNumber": { "type": "string", "description": "Certificate or filing reference number." },
+        "expiryLabel": { "type": "string", "description": "Renewal/expiry label." },
+        "completed": { "type": "boolean", "description": "Whether completed." },
+        "sortOrder": { "type": "integer", "description": "Display sort order." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server last-update timestamp." }
+      },
+      "required": [
+        "userId",
+        "stageKey",
+        "title",
+        "description",
+        "referenceNumber",
+        "expiryLabel",
+        "completed",
+        "sortOrder",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Merchant profile document owned by userId."
+    },
+    "/users/{userId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Merchant stock SKUs owned by userId."
+    },
+    "/users/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleRecord" },
+      "description": "Merchant POS sales owned by userId."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Merchant business expenses owned by userId."
+    },
+    "/users/{userId}/debtors/{debtorId}": {
+      "schema": { "$ref": "#/entities/DebtorRecord" },
+      "description": "Merchant customer credit book owned by userId."
+    },
+    "/users/{userId}/stokvel_contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/StokvelRecord" },
+      "description": "Merchant stokvel contributions owned by userId."
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRecord" },
+      "description": "Merchant working capital loan applications owned by userId."
+    },
+    "/users/{userId}/compliance_items/{itemId}": {
+      "schema": { "$ref": "#/entities/ComplianceItem" },
+      "description": "Merchant regulatory compliance milestones owned by userId."
+    }
+  }
+}
