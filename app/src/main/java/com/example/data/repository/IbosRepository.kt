@@ -137,7 +137,7 @@ class IbosRepository(
             return Result.success(demo)
         }
 
-        return Result.failure(IllegalArgumentException("No local terminal found for $cleanId. Use Create Account or Fill Demo Credentials."))
+        return Result.failure(IllegalArgumentException("No local terminal found for $cleanId. Use Create Account or Sign in with Google."))
     }
 
     suspend fun createAccount(
@@ -205,6 +205,67 @@ class IbosRepository(
             )
         }
         prefs.saveSession(userId, accessToken, keepActive = true)
+        IbosSyncWorker.enqueueImmediate(context)
+        return Result.success(profile)
+    }
+
+    suspend fun signInWithGoogle(
+        uid: String,
+        email: String,
+        displayName: String,
+        phone: String,
+        keepActive: Boolean
+    ): Result<ProfileEntity> {
+        if (uid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Google account ID was missing."))
+        }
+        val cleanEmail = email.trim()
+        val cleanName = displayName.trim().ifBlank {
+            cleanEmail.substringBefore("@").ifBlank { "IBOS Merchant" }
+        }
+        val existing = db.profileDao().getProfile(uid)
+        val profile = if (existing != null) {
+            val refreshed = existing.copy(
+                fullName = existing.fullName.ifBlank { cleanName },
+                email = existing.email.ifBlank { cleanEmail },
+                phone = existing.phone.ifBlank { phone.trim() },
+                updatedAt = System.currentTimeMillis()
+            )
+            db.profileDao().upsert(refreshed)
+            refreshed
+        } else {
+            val storeLabel = cleanName.substringBefore(" ").let { first ->
+                if (first.isNotBlank()) "$first's Store" else "My IBOS Store"
+            }
+            val created = ProfileEntity(
+                id = uid,
+                fullName = cleanName,
+                businessName = storeLabel,
+                category = "Spaza & FMCG",
+                region = "Soweto",
+                phone = phone.trim(),
+                email = cleanEmail,
+                pinHash = StarterSeeds.hashPin(UUID.randomUUID().toString()),
+                operatorCode = CurrencyUtils.generateOperatorCode(),
+                openingFloatZar = 500.0,
+                monthlyTurnoverEstZar = 25000.0
+            )
+            db.withTransaction {
+                db.profileDao().upsert(created)
+                seedNewMerchant(uid)
+                val env = SyncPayloadSerializer.serializeProfile(created)
+                db.syncQueueDao().enqueue(
+                    SyncQueueEntity(
+                        actionType = env.actionType.name,
+                        targetTable = env.targetTable,
+                        recordId = env.recordId,
+                        payloadJson = env.payloadJson
+                    )
+                )
+            }
+            created
+        }
+        prefs.saveSession(profile.id, accessToken = null, keepActive = keepActive)
         IbosSyncWorker.enqueueImmediate(context)
         return Result.success(profile)
     }

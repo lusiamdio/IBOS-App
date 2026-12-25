@@ -40,12 +40,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +77,7 @@ import com.example.ui.theme.Obsidian
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.monoNumericStyle
 import com.example.ui.viewmodel.IbosViewModel
+import com.example.util.signOutGoogleAndLocal
 
 private enum class AppGate {
     OPENING, AUTH, ONBOARDING, MAIN
@@ -122,10 +125,14 @@ fun IbosAppRoot(viewModel: IbosViewModel) {
     val roadmapState by viewModel.roadmapState.collectAsStateWithLifecycle()
     val graphicState by viewModel.graphicState.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
     var gate by remember { mutableStateOf(AppGate.OPENING) }
     var currentTab by remember { mutableStateOf(MainTab.OVERVIEW) }
     var secondary by remember { mutableStateOf(SecondaryScreen.NONE) }
     var openTaxModalOnLedger by remember { mutableStateOf(false) }
+    var allowSilentGoogleSignIn by remember { mutableStateOf(true) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusBanner) {
@@ -151,8 +158,10 @@ fun IbosAppRoot(viewModel: IbosViewModel) {
         AppGate.AUTH -> {
             AuthScreen(
                 authState = authState,
+                allowSilentGoogleSignIn = allowSilentGoogleSignIn,
                 onSignIn = { id, pin, keep ->
                     viewModel.signIn(id, pin, keep) {
+                        allowSilentGoogleSignIn = true
                         currentTab = MainTab.OVERVIEW
                         secondary = SecondaryScreen.NONE
                         gate = AppGate.MAIN
@@ -167,12 +176,30 @@ fun IbosAppRoot(viewModel: IbosViewModel) {
                         pin = pin,
                         category = cat,
                         onSuccess = {
+                            allowSilentGoogleSignIn = true
                             currentTab = MainTab.OVERVIEW
                             secondary = SecondaryScreen.NONE
                             gate = AppGate.MAIN
                         }
                     )
                 },
+                onGoogleSignInSuccess = { uid, email, displayName, phone, keep ->
+                    viewModel.completeGoogleSignIn(
+                        uid = uid,
+                        email = email,
+                        displayName = displayName,
+                        phone = phone,
+                        keepActive = keep,
+                        onSuccess = {
+                            allowSilentGoogleSignIn = true
+                            currentTab = MainTab.OVERVIEW
+                            secondary = SecondaryScreen.NONE
+                            gate = AppGate.MAIN
+                        }
+                    )
+                },
+                onGoogleLoadingChange = viewModel::setAuthLoading,
+                onGoogleAuthError = viewModel::setAuthError,
                 onOpenOnboarding = { gate = AppGate.ONBOARDING },
                 onReplayOpening = { gate = AppGate.OPENING },
                 onClearError = { viewModel.clearAuthError() }
@@ -260,9 +287,12 @@ fun IbosAppRoot(viewModel: IbosViewModel) {
 
                                     IconButton(
                                         onClick = {
-                                            viewModel.signOut {
-                                                secondary = SecondaryScreen.NONE
-                                                gate = AppGate.AUTH
+                                            allowSilentGoogleSignIn = false
+                                            signOutGoogleAndLocal(context, coroutineScope) {
+                                                viewModel.signOut {
+                                                    secondary = SecondaryScreen.NONE
+                                                    gate = AppGate.AUTH
+                                                }
                                             }
                                         },
                                         modifier = Modifier.testTag("topbar_signout_button")
@@ -404,9 +434,12 @@ fun IbosAppRoot(viewModel: IbosViewModel) {
                             onBack = { secondary = SecondaryScreen.NONE },
                             onSave = viewModel::updateProfile,
                             onSignOut = {
-                                viewModel.signOut {
-                                    secondary = SecondaryScreen.NONE
-                                    gate = AppGate.AUTH
+                                allowSilentGoogleSignIn = false
+                                signOutGoogleAndLocal(context, coroutineScope) {
+                                    viewModel.signOut {
+                                        secondary = SecondaryScreen.NONE
+                                        gate = AppGate.AUTH
+                                    }
                                 }
                             }
                         )

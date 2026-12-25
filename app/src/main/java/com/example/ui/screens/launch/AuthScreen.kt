@@ -1,5 +1,6 @@
 package com.example.ui.screens.launch
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,44 +41,57 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.data.local.StarterSeeds
+import com.example.R
 import com.example.domain.model.BusinessCategory
 import com.example.ui.components.CoinsLogoBadge
 import com.example.ui.components.IbosCard
 import com.example.ui.components.RoseTag
 import com.example.ui.components.SegmentedToggle
 import com.example.ui.theme.AppBackground
+import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.JetBlack
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.Obsidian
-import com.example.ui.theme.Rose
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.viewmodel.AuthUiState
+import com.example.util.attemptSilentGoogleSignIn
+import com.example.util.onGoogleSignInClicked
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
     authState: AuthUiState,
+    allowSilentGoogleSignIn: Boolean,
     onSignIn: (identifier: String, pin: String, keepActive: Boolean) -> Unit,
     onCreateAccount: (fullName: String, businessName: String, phone: String, pin: String, category: String) -> Unit,
+    onGoogleSignInSuccess: (uid: String, email: String, displayName: String, phone: String, keepActive: Boolean) -> Unit,
+    onGoogleLoadingChange: (Boolean) -> Unit,
+    onGoogleAuthError: (String) -> Unit,
     onOpenOnboarding: () -> Unit,
     onReplayOpening: () -> Unit,
     onClearError: () -> Unit
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Sign In, 1 = Create Account
 
     // Sign In fields
@@ -92,6 +107,21 @@ fun AuthScreen(
     var createPin by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(BusinessCategory.SPAZA) }
     var categoryExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(allowSilentGoogleSignIn) {
+        if (allowSilentGoogleSignIn) {
+            val existingGoogleUser = attemptSilentGoogleSignIn(context)
+            if (existingGoogleUser != null) {
+                onGoogleSignInSuccess(
+                    existingGoogleUser.uid,
+                    existingGoogleUser.email.orEmpty(),
+                    existingGoogleUser.displayName.orEmpty(),
+                    existingGoogleUser.phoneNumber.orEmpty(),
+                    keepActive
+                )
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -156,7 +186,7 @@ fun AuthScreen(
                         onClearError()
                     },
                     label = { Text("Mobile Number or Email") },
-                    placeholder = { Text("demo@ibos.africa") },
+                    placeholder = { Text("name@business.co.za") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -244,23 +274,6 @@ fun AuthScreen(
                     } else {
                         Text("Sign In", fontWeight = FontWeight.SemiBold)
                     }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = {
-                        identifier = StarterSeeds.DEMO_EMAIL
-                        pin = StarterSeeds.DEMO_PIN
-                        onClearError()
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("fill_demo_button")
-                ) {
-                    Text("Fill Demo Credentials")
                 }
             } else {
                 OutlinedTextField(
@@ -370,6 +383,69 @@ fun AuthScreen(
                         Text("Create Account", fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = BorderHairline)
+                Text(
+                    text = "OR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedText
+                )
+                HorizontalDivider(modifier = Modifier.weight(1f), color = BorderHairline)
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            OutlinedButton(
+                onClick = {
+                    onClearError()
+                    onGoogleSignInClicked(
+                        context = context,
+                        coroutineScope = coroutineScope,
+                        onLoadingChange = onGoogleLoadingChange,
+                        onSuccess = { user ->
+                            onGoogleSignInSuccess(
+                                user.uid,
+                                user.email.orEmpty(),
+                                user.displayName.orEmpty(),
+                                user.phoneNumber.orEmpty(),
+                                keepActive
+                            )
+                        },
+                        onError = onGoogleAuthError
+                    )
+                },
+                enabled = !authState.isLoading,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, BorderHairline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = SurfaceWhite,
+                    contentColor = JetBlack
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("google_sign_in_button")
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_google_g),
+                    contentDescription = "Google logo",
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Continue with Google",
+                    fontWeight = FontWeight.SemiBold,
+                    color = JetBlack
+                )
             }
         }
 

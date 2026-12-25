@@ -215,6 +215,14 @@ class IbosViewModel(
 
     fun clearAuthError() { _authState.value = _authState.value.copy(errorMessage = null) }
 
+    fun setAuthLoading(isLoading: Boolean) {
+        _authState.value = _authState.value.copy(isLoading = isLoading)
+    }
+
+    fun setAuthError(message: String) {
+        _authState.value = AuthUiState(isLoading = false, errorMessage = message)
+    }
+
     fun signIn(identifier: String, pin: String, keepActive: Boolean, onSuccess: () -> Unit) {
         viewModelScope.launch {
             _authState.value = AuthUiState(isLoading = true)
@@ -250,6 +258,29 @@ class IbosViewModel(
                 onSuccess()
             } else {
                 _authState.value = AuthUiState(isLoading = false, errorMessage = result.exceptionOrNull()?.message)
+            }
+        }
+    }
+
+    fun completeGoogleSignIn(
+        uid: String,
+        email: String,
+        displayName: String,
+        phone: String,
+        keepActive: Boolean,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _authState.value = AuthUiState(isLoading = true)
+            val result = repository.signInWithGoogle(uid, email, displayName, phone, keepActive)
+            if (result.isSuccess) {
+                _authState.value = AuthUiState(isLoading = false)
+                onSuccess()
+            } else {
+                _authState.value = AuthUiState(
+                    isLoading = false,
+                    errorMessage = result.exceptionOrNull()?.message ?: "Could not complete Google Sign-In."
+                )
             }
         }
     }
